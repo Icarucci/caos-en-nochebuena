@@ -336,3 +336,17 @@ están pendientes de implementar.
 - Se verificó manualmente el funcionamiento.
 - El mensaje de activación se registra desde EfectoDobleEntrega,
   separado de la coordinación del turno en Partida.
+
+  ### Regalo equivocado — 28/11/2026
+
+- Renueva toda la mano restante después de jugar la carta,
+  reemplazando la regla anterior de hasta tres cartas.
+- Primero se descarta Regalo equivocado, después las demás cartas
+  y finalmente se roba del mazo la misma cantidad que estas últimas.
+- No puede jugarse si es la única carta de la mano.
+- Solo se permite durante el turno propio, sin ataques pendientes.
+- No modifica el equipo ni el permiso de lanzar bolas.
+- Reutiliza las operaciones de descarte y robo mediante
+  EfectoRegaloEquivocado.
+- Se verificó manualmente el descarte de cinco cartas y el robo de cinco,
+  conservando el equipo activo.

@@ -294,6 +294,26 @@ public class JuegoWebSocket extends TextWebSocketHandler {
             Partida partida = registroSalas.partidaDe(codigoSala);
             String identificador = buscarIdentificador(origen);
 
+            if (texto.startsWith("usar-regalo-equivocado:")) {
+                String identificadorCarta = texto.substring(
+                        "usar-regalo-equivocado:".length());
+
+                // La identidad se obtiene de la conexión.
+                // Partida valida turno, plazo, propiedad y cantidad de cartas.
+                if (partida.usarRegaloEquivocado(
+                        identificador, identificadorCarta)) {
+
+                    // Publicamos los eventos y actualizamos mano,
+                    // cantidades, mazo y descarte.
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    // Una solicitud rechazada recupera el estado real.
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
             if (texto.startsWith("usar-carta-contra-equipo:")) {
                 // Recibimos dos líneas: carta propia y nombre del objetivo.
                 String[] datos = texto
@@ -640,12 +660,32 @@ public class JuegoWebSocket extends TextWebSocketHandler {
                         + String.join("\n", accionesDisponibles));
     }
 
+    private void enviarEstadoAcciones(
+            String identificador, Jugador jugador, Partida partida) {
+
+        // Solo enviamos identificadores de cartas propias utilizables.
+        // Una lista vacía también permite retirar permisos anteriores.
+        String regalosDisponibles = partida.getManoDe(identificador).stream()
+                .filter(carta ->
+                        partida.puedeUsarRegaloEquivocado(
+                                identificador, carta.identificador()))
+                .map(carta -> carta.identificador())
+                .collect(java.util.stream.Collectors.joining("\n"));
+
+        enviar(
+                jugador,
+                "regalos-equivocados-disponibles:" + regalosDisponibles);
+    }
+
     private void enviarEstadoCombate(String identificador, Jugador jugador) {
         Partida partida = registroSalas.partidaDe(jugador.codigoSala());
 
         if (partida == null) {
             return;
         }
+
+        // Recuperamos los permisos al reconectar y cuando cambia el estado.
+        enviarEstadoAcciones(identificador, jugador, partida);
 
         // Se recupera al reconectar y se actualiza junto al combate.
         enviarEstadoEquipamiento(identificador, jugador, partida);

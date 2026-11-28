@@ -31,6 +31,7 @@ import com.icarucci.caosennochebuena.modelo.efecto.EfectoAlCausarDanio;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoPinzaDelAsador;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoAlFinalizarBola;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoDobleEntrega;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoRegaloEquivocado;
 
 
 public class Partida {
@@ -301,6 +302,11 @@ public class Partida {
                             jugador, objetivo);
                 }
 
+                @Override
+                public int getCantidadCartasDe(String jugador) {
+                    return Partida.this.getCantidadCartasDe(jugador);
+                }
+
     };
 
 
@@ -316,6 +322,7 @@ public class Partida {
         // Comparten la categoría, pero sus efectos tienen destinos distintos.
         efectos.put(TipoCarta.GRINCH, new EfectoGrinch());
         efectos.put(TipoCarta.EN_TARLIPES, new EfectoEnTarlipes());
+        efectos.put(TipoCarta.REGALO_EQUIVOCADO,new EfectoRegaloEquivocado());
 
         // Todas las comidas actuales recuperan una vida.
         // Compartimos la implementación y configuramos su alcance y nombre.
@@ -961,6 +968,75 @@ public class Partida {
                         carta.identificador().equals(identificadorCarta)
                         && (carta.tipo() == TipoCarta.GRINCH
                             || carta.tipo() == TipoCarta.EN_TARLIPES))
+                .findFirst()
+                .orElse(null);
+    }
+
+    public synchronized boolean puedeUsarRegaloEquivocado(
+            String jugador, String identificadorCarta) {
+
+        // Informa al frontend si puede habilitar esta carta.
+        return buscarRegaloEquivocadoUtilizable(
+                jugador, identificadorCarta) != null;
+    }
+
+    public synchronized boolean usarRegaloEquivocado(
+            String jugador, String identificadorCarta) {
+
+        // Validamos otra vez al recibir la solicitud real.
+        Carta regalo = buscarRegaloEquivocadoUtilizable(
+                jugador, identificadorCarta);
+
+        if (regalo == null) {
+            return false;
+        }
+
+        EfectoCarta efecto = efectosPorTipo.get(regalo.tipo());
+
+        if (efecto == null) {
+            return false;
+        }
+
+        // Primero jugamos y descartamos Regalo equivocado.
+        // Su efecto contará únicamente las cartas restantes.
+        manosPorJugador.get(jugador).remove(regalo);
+        mazo.descartar(regalo);
+
+        efecto.aplicar(contextoEfectos, jugador, null);
+
+        // No modifica el equipo ni el permiso de lanzar bolas.
+        return true;
+    }
+
+    private Carta buscarRegaloEquivocadoUtilizable(
+            String jugador, String identificadorCarta) {
+
+        // Solo durante el turno propio, sin ataques pendientes
+        // y antes de que termine el tiempo disponible.
+        if (fase != Fase.EN_JUEGO
+                || combate.hayAtaquePendiente()
+                || !sigueParticipando(jugador)
+                || !jugador.equals(getJugadorDeTurno())
+                || identificadorCarta == null
+                || System.nanoTime() - vencimientoDelTurno >= 0) {
+            return null;
+        }
+
+        List<Carta> mano = manosPorJugador.getOrDefault(
+                jugador, List.of());
+
+        // Debe tener Regalo equivocado y al menos otra carta.
+        // Rechazamos antes de consumir o descartar cualquier ejemplar.
+        if (mano.size() < 2) {
+            return null;
+        }
+
+        // No basta con indicar el tipo: el ejemplar exacto
+        // tiene que pertenecer a la mano del jugador.
+        return mano.stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorCarta)
+                        && carta.tipo() == TipoCarta.REGALO_EQUIVOCADO)
                 .findFirst()
                 .orElse(null);
     }

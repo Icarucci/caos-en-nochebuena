@@ -53,4 +53,7 @@ public interface ContextoEfectoCarta {
     // Transfiere a la mano del jugador una comida aleatoria del objetivo.
     // Devuelve false si no existe ninguna disponible.
     boolean robarRecuperacionAlAzar(String jugador, String objetivo);
+
+    // Consulta la cantidad de cartas sin exponer el contenido de la mano.
+    int getCantidadCartasDe(String jugador);
 }

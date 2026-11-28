@@ -42,6 +42,8 @@ let comidasDisponibles = new Set();
 let equiposDisponibles = new Set();
 // Información pública: nombre del jugador y nombre de su equipo activo.
 let equiposPorNombre = new Map();
+// Identificadores de nuestras cartas Regalo equivocado utilizables.
+let regalosEquivocadosDisponibles = new Set();
 // Relaciona cada carta propia con los objetivos permitidos por Java.
 let accionesEquipoDisponibles = new Map();
 let vidasPorNombre = new Map();
@@ -88,6 +90,8 @@ function borrarAccesosDeSala(codigo) {
 
 function mostrarResultadoPartida(resultado, gano) {
   partidaFinalizada = true;
+  regalosEquivocadosDisponibles.clear();
+  actualizarControlesAcciones();
   equiposDisponibles.clear();
   actualizarVistaEquipamiento();
   // Al terminar, ninguna comida debe seguir habilitada.
@@ -309,6 +313,9 @@ function conectar(sesion, accion) {
   const sesionAnterior = jugador;
   jugador = sesion;
   // No conservamos permisos de una conexión anterior.
+  regalosEquivocadosDisponibles.clear();
+  actualizarControlesAcciones();
+  // No conservamos permisos de una conexión anterior.
   comidasDisponibles.clear();
   actualizarControlesComida();
   partidaFinalizada = false;
@@ -509,6 +516,19 @@ function conectar(sesion, accion) {
       return;
     }
 
+    if (mensaje.startsWith("regalos-equivocados-disponibles:")) {
+      const texto = mensaje.slice(
+        "regalos-equivocados-disponibles:".length
+      );
+
+      regalosEquivocadosDisponibles = new Set(
+        texto === "" ? [] : texto.split("\n")
+      );
+
+      actualizarControlesAcciones();
+      return;
+    }
+
     if (mensaje.startsWith("mano:")) {
       const texto = mensaje.slice("mano:".length);
       const datos = texto === "" ? [] : texto.split("\n");
@@ -530,6 +550,29 @@ function conectar(sesion, accion) {
         // implementemos jugar y descartar cartas.
         elemento.dataset.identificador = identificador;
         elemento.dataset.tipo = tipo;
+
+        if (tipo === "REGALO_EQUIVOCADO") {
+          const boton = document.createElement("button");
+
+          boton.type = "button";
+          boton.textContent = "Renovar mano";
+          boton.dataset.regaloEquivocado = identificador;
+          boton.disabled = true;
+
+          boton.addEventListener("click", () => {
+            if (boton.disabled || partidaFinalizada) {
+              return;
+            }
+
+            // No enviamos cantidades ni selecciones desde el navegador.
+            // Java descarta la mano restante y determina el robo.
+            if (enviar(`usar-regalo-equivocado:${identificador}`)) {
+              boton.disabled = true;
+            }
+          });
+
+          elemento.append(" ", boton);
+        }
 
         if (tipo === "GRINCH" || tipo === "EN_TARLIPES") {
           const selector = document.createElement("select");
@@ -650,6 +693,7 @@ function conectar(sesion, accion) {
       porId("zona-cartas").hidden = false;
       // Los botones recién creados recuperan los permisos del servidor.
       actualizarControlesComida();
+      actualizarControlesAcciones();
       // Habilitamos los botones recién creados según los permisos recibidos.
       actualizarVistaEquipamiento();
       actualizarControlesCombate();
@@ -1004,6 +1048,19 @@ function actualizarControlesContraEquipo() {
       boton.disabled = selector.disabled
         || !objetivos.includes(selector.value);
     }
+  });
+}
+
+function actualizarControlesAcciones() {
+  document.querySelectorAll(
+    "button[data-regalo-equivocado]"
+  ).forEach((boton) => {
+    // Los permisos sirven para mostrar controles.
+    // El servidor vuelve a validarlos al recibir la solicitud.
+    boton.disabled = partidaFinalizada
+      || !regalosEquivocadosDisponibles.has(
+        boton.dataset.regaloEquivocado
+      );
   });
 }
 
