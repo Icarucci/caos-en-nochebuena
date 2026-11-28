@@ -373,3 +373,14 @@ están pendientes de implementar.
 - No modifica equipos ni el permiso de lanzar bolas.
 - Se verificaron manualmente el consumo, el descarte del objetivo
   y la conservación de los equipos.
+
+  ### ¡Te guardé un plato! — 28/11/2026
+
+- Permite gastar la acción junto con una comida individual para que
+  otro participante recupere una vida, sin superar el máximo de su rol.
+- Ambas cartas se validan antes de consumirlas y pasan al descarte.
+- Asado y Lechón no pueden utilizarse como comida acompañante.
+- Solo puede jugarse durante el turno propio, sin ataques pendientes.
+- No modifica equipos ni el permiso de lanzar bolas.
+- Se verificó manualmente el consumo de ambas cartas, la recuperación
+  de una vida del objetivo y la conservación del equipo.

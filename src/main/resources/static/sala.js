@@ -48,6 +48,8 @@ let regalosEquivocadosDisponibles = new Set();
 let intercambiosDisponibles = new Map();
 // Relaciona cada Carbón propio con sus objetivos permitidos.
 let carbonesDisponibles = new Map();
+// Acción → comida propia → objetivos permitidos por el servidor.
+let platosDisponibles = new Map();
 // Relaciona cada carta propia con los objetivos permitidos por Java.
 let accionesEquipoDisponibles = new Map();
 let vidasPorNombre = new Map();
@@ -320,6 +322,7 @@ function conectar(sesion, accion) {
   regalosEquivocadosDisponibles.clear();
   intercambiosDisponibles.clear();
   carbonesDisponibles.clear();
+  platosDisponibles.clear();
   actualizarControlesAcciones();
   // No conservamos permisos de una conexión anterior.
   comidasDisponibles.clear();
@@ -578,6 +581,35 @@ function conectar(sesion, accion) {
       return;
     }
 
+    if (mensaje.startsWith("platos-disponibles:")) {
+      const texto = mensaje.slice("platos-disponibles:".length);
+      const campos = texto === "" ? [] : texto.split("\n");
+
+      platosDisponibles = new Map();
+
+      // Cada grupo contiene acción, comida y objetivo.
+      for (let indice = 0; indice + 2 < campos.length; indice += 3) {
+        const accion = campos[indice];
+        const comida = campos[indice + 1];
+        const objetivo = campos[indice + 2];
+
+        if (!platosDisponibles.has(accion)) {
+          platosDisponibles.set(accion, new Map());
+        }
+
+        const comidas = platosDisponibles.get(accion);
+
+        if (!comidas.has(comida)) {
+          comidas.set(comida, []);
+        }
+
+        comidas.get(comida).push(objetivo);
+      }
+
+      actualizarControlesAcciones();
+      return;
+    }
+
     if (mensaje.startsWith("mano:")) {
       const texto = mensaje.slice("mano:".length);
       const datos = texto === "" ? [] : texto.split("\n");
@@ -599,6 +631,58 @@ function conectar(sesion, accion) {
         // implementemos jugar y descartar cartas.
         elemento.dataset.identificador = identificador;
         elemento.dataset.tipo = tipo;
+
+        if (tipo === "TE_GUARDE_UN_PLATO") {
+          const selectorComida = document.createElement("select");
+          selectorComida.dataset.comidaPlato = identificador;
+          selectorComida.setAttribute("aria-label", "Comida para compartir");
+          selectorComida.disabled = true;
+
+          const selectorObjetivo = document.createElement("select");
+          selectorObjetivo.dataset.objetivoPlato = identificador;
+          selectorObjetivo.setAttribute("aria-label", "Jugador que recibe la comida");
+          selectorObjetivo.disabled = true;
+
+          const boton = document.createElement("button");
+          boton.type = "button";
+          boton.dataset.compartirPlato = identificador;
+          boton.textContent = "Compartir comida";
+          boton.disabled = true;
+
+          selectorComida.addEventListener(
+            "change",
+            actualizarControlesPlatos
+          );
+
+          selectorObjetivo.addEventListener(
+            "change",
+            actualizarControlesPlatos
+          );
+
+          boton.addEventListener("click", () => {
+            if (boton.disabled || partidaFinalizada) {
+              return;
+            }
+
+            const comida = selectorComida.value;
+            const objetivo = selectorObjetivo.value;
+
+            // Java valida las dos cartas y el objetivo antes de consumirlas.
+            if (comida && objetivo && enviar(
+              `usar-te-guarde-un-plato:${identificador}\n${comida}\n${objetivo}`
+            )) {
+              boton.disabled = true;
+              selectorComida.disabled = true;
+              selectorObjetivo.disabled = true;
+            }
+          });
+
+          elemento.append(
+            " ", selectorComida,
+            " ", selectorObjetivo,
+            " ", boton
+          );
+        }
 
         if (tipo === "CARBON") {
           const selector = document.createElement("select");
@@ -1190,8 +1274,8 @@ function actualizarControlesAcciones() {
   // También actualiza los selectores recién creados
   // y deshabilita sus controles al finalizar la partida.
   actualizarControlesIntercambio();
-
   actualizarControlesCarbon();
+  actualizarControlesPlatos();
 }
 
 function actualizarControlesIntercambio() {
@@ -1273,6 +1357,55 @@ function actualizarControlesCarbon() {
       boton.disabled = selector.disabled
         || !objetivos.includes(selector.value);
     }
+  });
+}
+
+function actualizarControlesPlatos() {
+  document.querySelectorAll(
+    "button[data-compartir-plato]"
+  ).forEach((boton) => {
+    const accion = boton.dataset.compartirPlato;
+    const elemento = boton.closest("li");
+
+    const selectorComida = elemento.querySelector(
+      "select[data-comida-plato]"
+    );
+    const selectorObjetivo = elemento.querySelector(
+      "select[data-objetivo-plato]"
+    );
+
+    const comidas = platosDisponibles.get(accion) ?? new Map();
+
+    // Los identificadores corresponden a cartas de nuestra propia mano.
+    const opcionesComida = [...comidas.keys()].map((identificador, indice) => {
+      const carta = manoActual.find(
+        (candidata) => candidata.identificador === identificador
+      );
+
+      return [
+        identificador,
+        `${carta?.nombre ?? "Comida"} ${indice + 1}`
+      ];
+    });
+
+    actualizarOpciones(selectorComida, opcionesComida);
+
+    // Los objetivos dependen de la comida seleccionada.
+    const objetivos = comidas.get(selectorComida.value) ?? [];
+
+    actualizarOpciones(
+      selectorObjetivo,
+      objetivos.map((nombre) => [nombre, nombre])
+    );
+
+    selectorComida.disabled =
+      partidaFinalizada || opcionesComida.length === 0;
+
+    selectorObjetivo.disabled =
+      selectorComida.disabled || objetivos.length === 0;
+
+    boton.disabled = selectorObjetivo.disabled
+      || !objetivos.includes(selectorObjetivo.value);
   });
 }
 

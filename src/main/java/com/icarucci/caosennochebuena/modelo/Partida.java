@@ -34,6 +34,7 @@ import com.icarucci.caosennochebuena.modelo.efecto.EfectoDobleEntrega;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoRegaloEquivocado;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoIntercambioDeRegalos;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoCarbon;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoTeGuardeUnPlato;
 
 
 public class Partida {
@@ -329,17 +330,22 @@ public class Partida {
         Map<TipoCarta, EfectoCarta> efectos =
                 new EnumMap<>(TipoCarta.class);
 
-        efectos.put(TipoCarta.BOLA_DE_NIEVE, new EfectoBolaDeNieve());
-        efectos.put(TipoCarta.ESQUIVAR, new EfectoEsquivar());
-        efectos.put(TipoCarta.DEVOLVER, new EfectoDevolver());
+        // Ataques.
+        efectos.put(
+                TipoCarta.BOLA_DE_NIEVE,
+                new EfectoBolaDeNieve());
 
-        // Comparten la categoría, pero sus efectos tienen destinos distintos.
-        efectos.put(TipoCarta.GRINCH, new EfectoGrinch());
-        efectos.put(TipoCarta.EN_TARLIPES, new EfectoEnTarlipes());
-        efectos.put(TipoCarta.REGALO_EQUIVOCADO,new EfectoRegaloEquivocado());
+        // Defensas.
+        efectos.put(
+                TipoCarta.ESQUIVAR,
+                new EfectoEsquivar());
 
-        // Todas las comidas actuales recuperan una vida.
-        // Compartimos la implementación y configuramos su alcance y nombre.
+        efectos.put(
+                TipoCarta.DEVOLVER,
+                new EfectoDevolver());
+
+        // Comidas: comparten el efecto de recuperar una vida.
+        // Configuramos el alcance y el nombre de cada una.
         for (TipoCarta tipo : TipoCarta.values()) {
             if (tipo.getCategoria() != CategoriaCarta.COMIDA) {
                 continue;
@@ -349,11 +355,37 @@ public class Partida {
                     ? EfectoCuracion.Alcance.TODOS
                     : EfectoCuracion.Alcance.PROPIO;
 
-            efectos.put(tipo,new EfectoCuracion(1, alcance, tipo.getNombre()));
+            efectos.put(
+                    tipo,
+                    new EfectoCuracion(1, alcance, tipo.getNombre()));
         }
 
-        efectos.put(TipoCarta.INTERCAMBIO_DE_REGALOS,new EfectoIntercambioDeRegalos());
-        efectos.put(TipoCarta.CARBON, new EfectoCarbon());
+        // Acciones implementadas.
+        efectos.put(
+                TipoCarta.INTERCAMBIO_DE_REGALOS,
+                new EfectoIntercambioDeRegalos());
+
+        efectos.put(
+                TipoCarta.CARBON,
+                new EfectoCarbon());
+
+        efectos.put(
+                TipoCarta.TE_GUARDE_UN_PLATO,
+                new EfectoTeGuardeUnPlato());
+
+        efectos.put(
+                TipoCarta.REGALO_EQUIVOCADO,
+                new EfectoRegaloEquivocado());
+
+        // Cartas que afectan equipos.
+        // Grinch transfiere a la mano; En tarlipes envía al descarte.
+        efectos.put(
+                TipoCarta.GRINCH,
+                new EfectoGrinch());
+
+        efectos.put(
+                TipoCarta.EN_TARLIPES,
+                new EfectoEnTarlipes());
 
         // El registro queda protegido contra modificaciones posteriores.
         return Map.copyOf(efectos);
@@ -1046,6 +1078,117 @@ public class Partida {
                             || carta.tipo() == TipoCarta.EN_TARLIPES))
                 .findFirst()
                 .orElse(null);
+    }
+
+    // Agrupa los dos ejemplares validados sin modificar sus datos.
+    private record CartasParaCompartirComida(
+            Carta accion,
+            Carta comida) {
+    }
+
+    public synchronized boolean puedeUsarTeGuardeUnPlato(
+            String jugador,
+            String identificadorAccion,
+            String identificadorComida,
+            String objetivo) {
+
+        // Permite informar al frontend las combinaciones disponibles.
+        return buscarCartasParaCompartirComida(
+                jugador,
+                identificadorAccion,
+                identificadorComida,
+                objetivo) != null;
+    }
+
+    public synchronized boolean usarTeGuardeUnPlato(
+            String jugador,
+            String identificadorAccion,
+            String identificadorComida,
+            String objetivo) {
+
+        CartasParaCompartirComida seleccion =
+                buscarCartasParaCompartirComida(
+                        jugador,
+                        identificadorAccion,
+                        identificadorComida,
+                        objetivo);
+
+        if (seleccion == null) {
+            return false;
+        }
+
+        EfectoCarta efecto = efectosPorTipo.get(
+                seleccion.accion().tipo());
+
+        if (efecto == null) {
+            return false;
+        }
+
+        // Toda la combinación fue validada antes de consumir las cartas.
+        List<Carta> mano = manosPorJugador.get(jugador);
+
+        mano.remove(seleccion.accion());
+        mazo.descartar(seleccion.accion());
+
+        mano.remove(seleccion.comida());
+        mazo.descartar(seleccion.comida());
+
+        // El efecto aplica la curación al objetivo elegido.
+        efecto.aplicar(contextoEfectos, jugador, objetivo);
+
+        return true;
+    }
+
+    private CartasParaCompartirComida buscarCartasParaCompartirComida(
+            String jugador,
+            String identificadorAccion,
+            String identificadorComida,
+            String objetivo) {
+
+        // Solo durante el turno propio, sin ataques pendientes
+        // y antes de que venza el tiempo.
+        if (fase != Fase.EN_JUEGO
+                || combate.hayAtaquePendiente()
+                || !sigueParticipando(jugador)
+                || !jugador.equals(getJugadorDeTurno())
+                || identificadorAccion == null
+                || identificadorComida == null
+                || identificadorAccion.equals(identificadorComida)
+                || System.nanoTime() - vencimientoDelTurno >= 0) {
+            return null;
+        }
+
+        // Debe ayudar a otro participante con vidas faltantes.
+        // puedeRecuperarVidas también excluye eliminados y abandonados.
+        if (jugador.equals(objetivo)
+                || !puedeRecuperarVidas(objetivo)) {
+            return null;
+        }
+
+        List<Carta> mano = manosPorJugador.getOrDefault(
+                jugador, List.of());
+
+        // Ambos ejemplares deben pertenecer a la misma mano.
+        Carta accion = mano.stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorAccion)
+                        && carta.tipo() == TipoCarta.TE_GUARDE_UN_PLATO)
+                .findFirst()
+                .orElse(null);
+
+        Carta comida = mano.stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorComida)
+                        && carta.tipo().getCategoria() == CategoriaCarta.COMIDA
+                        && !esComidaGrupal(carta.tipo()))
+                .findFirst()
+                .orElse(null);
+
+        if (accion == null || comida == null) {
+            return null;
+        }
+
+        return new CartasParaCompartirComida(accion, comida);
     }
 
     public synchronized boolean puedeUsarCarbon(

@@ -26,6 +26,8 @@ import com.icarucci.caosennochebuena.modelo.Rol;
 import com.icarucci.caosennochebuena.servicio.RegistroSalas;
 import com.icarucci.caosennochebuena.modelo.AtaquePendiente;
 import com.icarucci.caosennochebuena.modelo.MensajeSala;
+import com.icarucci.caosennochebuena.modelo.TipoCarta;
+import com.icarucci.caosennochebuena.modelo.CategoriaCarta;
 
 
 
@@ -293,6 +295,45 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         if (registroSalas.estaIniciada(codigoSala)) {
             Partida partida = registroSalas.partidaDe(codigoSala);
             String identificador = buscarIdentificador(origen);
+
+            if (texto.startsWith("usar-te-guarde-un-plato:")) {
+                // Tres líneas: acción propia, comida propia y objetivo.
+                String[] datos = texto
+                        .substring("usar-te-guarde-un-plato:".length())
+                        .split("\n", -1);
+
+                if (datos.length != 3) {
+                    enviarEstadoPreparacion(identificador, jugador);
+                    return;
+                }
+
+                // Resolvemos el objetivo únicamente dentro de esta sala.
+                String objetivo = jugadores.entrySet().stream()
+                        .filter(entrada ->
+                                codigoSala.equals(
+                                        entrada.getValue().codigoSala())
+                                && datos[2].equals(
+                                        entrada.getValue().nombre()))
+                        .map(Map.Entry::getKey)
+                        .findFirst()
+                        .orElse(null);
+
+                if (objetivo != null
+                        && partida.usarTeGuardeUnPlato(
+                                identificador,
+                                datos[0],
+                                datos[1],
+                                objetivo)) {
+
+                    // Actualizamos mano, descarte, vidas y actividad.
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    // Una combinación inválida no consume ninguna carta.
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
 
             if (texto.startsWith("usar-carbon:")) {
                 // Dos líneas: carta propia y nombre del objetivo.
@@ -732,6 +773,54 @@ public class JuegoWebSocket extends TextWebSocketHandler {
                         + String.join("\n", accionesDisponibles));
     }
 
+    private void enviarPlatosDisponibles(
+            String identificador, Jugador jugador, Partida partida) {
+
+        List<String> combinaciones = new ArrayList<>();
+        var mano = partida.getManoDe(identificador);
+
+        for (var accion : mano) {
+            if (accion.tipo() != TipoCarta.TE_GUARDE_UN_PLATO) {
+                continue;
+            }
+
+            for (var comida : mano) {
+                if (comida.tipo().getCategoria() != CategoriaCarta.COMIDA) {
+                    continue;
+                }
+
+                for (var entrada : jugadores.entrySet()) {
+                    Jugador posibleObjetivo = entrada.getValue();
+
+                    if (!jugador.codigoSala().equals(
+                            posibleObjetivo.codigoSala())) {
+                        continue;
+                    }
+
+                    // Partida decide si la comida es individual
+                    // y si el objetivo puede recuperar vidas.
+                    if (partida.puedeUsarTeGuardeUnPlato(
+                            identificador,
+                            accion.identificador(),
+                            comida.identificador(),
+                            entrada.getKey())) {
+
+                        // Cada combinación ocupa tres líneas.
+                        combinaciones.add(accion.identificador());
+                        combinaciones.add(comida.identificador());
+                        combinaciones.add(posibleObjetivo.nombre());
+                    }
+                }
+            }
+        }
+
+        // Solo contiene cartas propias y nombres públicos.
+        // Una lista vacía permite retirar permisos anteriores.
+        enviar(
+                jugador,
+                "platos-disponibles:" + String.join("\n", combinaciones));
+    }
+
     private void enviarEstadoAcciones(
             String identificador, Jugador jugador, Partida partida) {
 
@@ -798,6 +887,8 @@ public class JuegoWebSocket extends TextWebSocketHandler {
 
         // Una lista vacía retira los permisos anteriores de la interfaz.
         enviar(jugador,"carbones-disponibles:"+ String.join("\n", carbonesDisponibles));
+        // Conservamos separado el armado de combinaciones de esta carta.
+        enviarPlatosDisponibles(identificador, jugador, partida);
     }
 
     private void enviarEstadoCombate(String identificador, Jugador jugador) {
