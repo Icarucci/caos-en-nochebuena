@@ -33,6 +33,7 @@ import com.icarucci.caosennochebuena.modelo.efecto.EfectoAlFinalizarBola;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoDobleEntrega;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoRegaloEquivocado;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoIntercambioDeRegalos;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoCarbon;
 
 
 public class Partida {
@@ -315,6 +316,11 @@ public class Partida {
                     return Partida.this.intercambiarManos(jugador, objetivo);
                 }
 
+                @Override
+                public boolean descartarCartaAlAzar(String objetivo) {
+                    return Partida.this.descartarCartaAlAzar(objetivo);
+                }
+
     };
 
 
@@ -347,6 +353,8 @@ public class Partida {
         }
 
         efectos.put(TipoCarta.INTERCAMBIO_DE_REGALOS,new EfectoIntercambioDeRegalos());
+        efectos.put(TipoCarta.CARBON, new EfectoCarbon());
+
         // El registro queda protegido contra modificaciones posteriores.
         return Map.copyOf(efectos);
     }
@@ -846,6 +854,35 @@ public class Partida {
         return true;
     }
 
+    private boolean descartarCartaAlAzar(String objetivo) {
+        if (fase != Fase.EN_JUEGO || !sigueParticipando(objetivo)) {
+            return false;
+        }
+
+        List<Carta> mano = manosPorJugador.get(objetivo);
+
+        if (mano == null || mano.isEmpty()) {
+            return false;
+        }
+
+        // Sorteamos sobre una copia para no cambiar el orden
+        // de las cartas que conserva el jugador.
+        List<Carta> candidatas = new ArrayList<>(mano);
+        Collections.shuffle(candidatas);
+        Carta elegida = candidatas.get(0);
+
+        // Movemos el mismo ejemplar desde la mano al descarte.
+        mano.remove(elegida);
+        mazo.descartar(elegida);
+
+        registrarEvento(
+                objetivo,
+                "descarta una carta al azar.",
+                null);
+
+        return true;
+    }
+    
     private boolean intercambiarManos(String jugador, String objetivo) {
         // Esta operación afecta únicamente a participantes activos distintos.
         if (fase != Fase.EN_JUEGO
@@ -1007,6 +1044,78 @@ public class Partida {
                         carta.identificador().equals(identificadorCarta)
                         && (carta.tipo() == TipoCarta.GRINCH
                             || carta.tipo() == TipoCarta.EN_TARLIPES))
+                .findFirst()
+                .orElse(null);
+    }
+
+    public synchronized boolean puedeUsarCarbon(
+            String jugador,
+            String identificadorCarta,
+            String objetivo) {
+
+        // Informa al frontend qué objetivos puede habilitar.
+        return buscarCarbonUtilizable(
+                jugador, identificadorCarta, objetivo) != null;
+    }
+
+    public synchronized boolean usarCarbon(
+            String jugador,
+            String identificadorCarta,
+            String objetivo) {
+
+        Carta carbon = buscarCarbonUtilizable(
+                jugador, identificadorCarta, objetivo);
+
+        if (carbon == null) {
+            return false;
+        }
+
+        EfectoCarta efecto = efectosPorTipo.get(carbon.tipo());
+
+        if (efecto == null) {
+            return false;
+        }
+
+        // Consumimos Carbón únicamente después de validar toda la jugada.
+        manosPorJugador.get(jugador).remove(carbon);
+        mazo.descartar(carbon);
+
+        efecto.aplicar(contextoEfectos, jugador, objetivo);
+
+        // No modifica el permiso para lanzar Bolas de nieve.
+        return true;
+    }
+
+    private Carta buscarCarbonUtilizable(
+            String jugador,
+            String identificadorCarta,
+            String objetivo) {
+
+        // Solo durante el turno propio, sin ataques pendientes
+        // y antes de que venza el tiempo disponible.
+        if (fase != Fase.EN_JUEGO
+                || combate.hayAtaquePendiente()
+                || !sigueParticipando(jugador)
+                || !jugador.equals(getJugadorDeTurno())
+                || identificadorCarta == null
+                || System.nanoTime() - vencimientoDelTurno >= 0) {
+            return null;
+        }
+
+        // El objetivo debe ser otro participante activo con cartas.
+        // Si no tiene ninguna, rechazamos sin consumir Carbón.
+        if (!sigueParticipando(objetivo)
+                || jugador.equals(objetivo)
+                || manosPorJugador.getOrDefault(
+                        objetivo, List.of()).isEmpty()) {
+            return null;
+        }
+
+        // Comprobamos que el ejemplar exacto pertenezca al jugador.
+        return manosPorJugador.getOrDefault(jugador, List.of()).stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorCarta)
+                        && carta.tipo() == TipoCarta.CARBON)
                 .findFirst()
                 .orElse(null);
     }

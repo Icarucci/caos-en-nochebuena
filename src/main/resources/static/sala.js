@@ -46,6 +46,8 @@ let equiposPorNombre = new Map();
 let regalosEquivocadosDisponibles = new Set();
 // Relaciona cada carta de Intercambio con sus objetivos permitidos.
 let intercambiosDisponibles = new Map();
+// Relaciona cada Carbón propio con sus objetivos permitidos.
+let carbonesDisponibles = new Map();
 // Relaciona cada carta propia con los objetivos permitidos por Java.
 let accionesEquipoDisponibles = new Map();
 let vidasPorNombre = new Map();
@@ -317,6 +319,7 @@ function conectar(sesion, accion) {
   // No conservamos permisos de una conexión anterior.
   regalosEquivocadosDisponibles.clear();
   intercambiosDisponibles.clear();
+  carbonesDisponibles.clear();
   actualizarControlesAcciones();
   // No conservamos permisos de una conexión anterior.
   comidasDisponibles.clear();
@@ -554,6 +557,27 @@ function conectar(sesion, accion) {
       return;
     }
 
+    if (mensaje.startsWith("carbones-disponibles:")) {
+      const texto = mensaje.slice("carbones-disponibles:".length);
+      const campos = texto === "" ? [] : texto.split("\n");
+
+      carbonesDisponibles = new Map();
+
+      for (let indice = 0; indice + 1 < campos.length; indice += 2) {
+        const carta = campos[indice];
+        const objetivo = campos[indice + 1];
+
+        if (!carbonesDisponibles.has(carta)) {
+          carbonesDisponibles.set(carta, []);
+        }
+
+        carbonesDisponibles.get(carta).push(objetivo);
+      }
+
+      actualizarControlesAcciones();
+      return;
+    }
+
     if (mensaje.startsWith("mano:")) {
       const texto = mensaje.slice("mano:".length);
       const datos = texto === "" ? [] : texto.split("\n");
@@ -575,6 +599,42 @@ function conectar(sesion, accion) {
         // implementemos jugar y descartar cartas.
         elemento.dataset.identificador = identificador;
         elemento.dataset.tipo = tipo;
+
+        if (tipo === "CARBON") {
+          const selector = document.createElement("select");
+          selector.dataset.objetivoCarbon = identificador;
+          selector.setAttribute("aria-label", "Objetivo de Carbón");
+          selector.disabled = true;
+
+          const boton = document.createElement("button");
+          boton.type = "button";
+          boton.dataset.carbon = identificador;
+          boton.textContent = "Usar Carbón";
+          boton.disabled = true;
+
+          selector.addEventListener(
+            "change",
+            actualizarControlesCarbon
+          );
+
+          boton.addEventListener("click", () => {
+            if (boton.disabled || partidaFinalizada) {
+              return;
+            }
+
+            const objetivo = selector.value;
+
+            // El servidor sortea la carta que se descartará.
+            if (objetivo && enviar(
+              `usar-carbon:${identificador}\n${objetivo}`
+            )) {
+              boton.disabled = true;
+              selector.disabled = true;
+            }
+          });
+
+          elemento.append(" ", selector, " ", boton);
+        }
 
         if (tipo === "INTERCAMBIO_DE_REGALOS") {
           const selector = document.createElement("select");
@@ -1130,6 +1190,8 @@ function actualizarControlesAcciones() {
   // También actualiza los selectores recién creados
   // y deshabilita sus controles al finalizar la partida.
   actualizarControlesIntercambio();
+
+  actualizarControlesCarbon();
 }
 
 function actualizarControlesIntercambio() {
@@ -1164,6 +1226,47 @@ function actualizarControlesIntercambio() {
 
     const boton = selector.closest("li").querySelector(
       "button[data-intercambio]"
+    );
+
+    if (boton) {
+      boton.disabled = selector.disabled
+        || !objetivos.includes(selector.value);
+    }
+  });
+}
+
+function actualizarControlesCarbon() {
+  document.querySelectorAll(
+    "select[data-objetivo-carbon]"
+  ).forEach((selector) => {
+    const carta = selector.dataset.objetivoCarbon;
+    const objetivos = carbonesDisponibles.get(carta) ?? [];
+
+    const actuales = [...selector.options]
+      .map((opcion) => opcion.value);
+
+    // Conservamos la selección mientras siga siendo válida.
+    if (JSON.stringify(actuales) !== JSON.stringify(objetivos)) {
+      const seleccionAnterior = selector.value;
+
+      const opciones = objetivos.map((nombre) => {
+        const opcion = document.createElement("option");
+        opcion.value = nombre;
+        opcion.textContent = nombre;
+        return opcion;
+      });
+
+      selector.replaceChildren(...opciones);
+
+      if (objetivos.includes(seleccionAnterior)) {
+        selector.value = seleccionAnterior;
+      }
+    }
+
+    selector.disabled = partidaFinalizada || objetivos.length === 0;
+
+    const boton = selector.closest("li").querySelector(
+      "button[data-carbon]"
     );
 
     if (boton) {

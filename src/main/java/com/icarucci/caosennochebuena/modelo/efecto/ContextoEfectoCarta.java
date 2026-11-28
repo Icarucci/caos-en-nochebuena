@@ -59,4 +59,8 @@ public interface ContextoEfectoCarta {
 
     // Intercambia las manos completas sin modificar equipos ni otros datos.
     boolean intercambiarManos(String jugador, String objetivo);
+
+    // Descarta una carta aleatoria de la mano del objetivo.
+    // Devuelve false si no tiene cartas disponibles.
+    boolean descartarCartaAlAzar(String objetivo);
 }

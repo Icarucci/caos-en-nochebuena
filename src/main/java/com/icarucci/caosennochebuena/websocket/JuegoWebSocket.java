@@ -294,6 +294,41 @@ public class JuegoWebSocket extends TextWebSocketHandler {
             Partida partida = registroSalas.partidaDe(codigoSala);
             String identificador = buscarIdentificador(origen);
 
+            if (texto.startsWith("usar-carbon:")) {
+                // Dos líneas: carta propia y nombre del objetivo.
+                String[] datos = texto.substring("usar-carbon:".length())
+                        .split("\n", -1);
+
+                if (datos.length != 2) {
+                    enviarEstadoPreparacion(identificador, jugador);
+                    return;
+                }
+
+                // Buscamos al objetivo únicamente dentro de esta sala.
+                String objetivo = jugadores.entrySet().stream()
+                        .filter(entrada ->
+                                codigoSala.equals(
+                                        entrada.getValue().codigoSala())
+                                && datos[1].equals(
+                                        entrada.getValue().nombre()))
+                        .map(Map.Entry::getKey)
+                        .findFirst()
+                        .orElse(null);
+
+                // Partida comprueba turno, carta propia y mano del objetivo.
+                if (objetivo != null
+                        && partida.usarCarbon(
+                                identificador, datos[0], objetivo)) {
+
+                    // Actualizamos manos, cantidades, descarte y actividad.
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
             if (texto.startsWith("usar-intercambio-de-regalos:")) {
                 // Dos líneas: identificador de la carta y nombre del objetivo.
                 String[] datos = texto
@@ -710,7 +745,7 @@ public class JuegoWebSocket extends TextWebSocketHandler {
                 .collect(java.util.stream.Collectors.joining("\n"));
 
         enviar(jugador,"regalos-equivocados-disponibles:" + regalosDisponibles);
-        
+
         // Cada combinación ocupa dos líneas:
         // carta propia y nombre de un objetivo permitido.
         List<String> intercambiosDisponibles = new ArrayList<>();
@@ -738,6 +773,31 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         // Incluso vacía, la lista permite retirar permisos anteriores.
         enviar(jugador,"intercambios-disponibles:"+ String.join("\n", intercambiosDisponibles));
 
+        // Cada combinación contiene una carta propia y un objetivo válido.
+        List<String> carbonesDisponibles = new ArrayList<>();
+
+        for (var carta : partida.getManoDe(identificador)) {
+            for (var entrada : jugadores.entrySet()) {
+                Jugador posibleObjetivo = entrada.getValue();
+
+                if (!jugador.codigoSala().equals(
+                        posibleObjetivo.codigoSala())) {
+                    continue;
+                }
+
+                if (partida.puedeUsarCarbon(
+                        identificador,
+                        carta.identificador(),
+                        entrada.getKey())) {
+
+                    carbonesDisponibles.add(carta.identificador());
+                    carbonesDisponibles.add(posibleObjetivo.nombre());
+                }
+            }
+        }
+
+        // Una lista vacía retira los permisos anteriores de la interfaz.
+        enviar(jugador,"carbones-disponibles:"+ String.join("\n", carbonesDisponibles));
     }
 
     private void enviarEstadoCombate(String identificador, Jugador jugador) {

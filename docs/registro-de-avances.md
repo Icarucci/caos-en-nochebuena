@@ -362,3 +362,14 @@ están pendientes de implementar.
 - Cada jugador recibe en privado su nueva mano; la actividad pública
   no revela las cartas intercambiadas.
 - Se verificó manualmente el funcionamiento.
+
+### Carbón — 28/11/2026
+
+- Permite elegir a otro participante con cartas para que descarte
+  una al azar, seleccionada por el servidor.
+- Carbón también se descarta después de utilizarse.
+- Solo puede jugarse durante el turno propio, sin ataques pendientes.
+- Si el objetivo no tiene cartas, se rechaza sin consumir Carbón.
+- No modifica equipos ni el permiso de lanzar bolas.
+- Se verificaron manualmente el consumo, el descarte del objetivo
+  y la conservación de los equipos.
