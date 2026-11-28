@@ -56,4 +56,7 @@ public interface ContextoEfectoCarta {
 
     // Consulta la cantidad de cartas sin exponer el contenido de la mano.
     int getCantidadCartasDe(String jugador);
+
+    // Intercambia las manos completas sin modificar equipos ni otros datos.
+    boolean intercambiarManos(String jugador, String objetivo);
 }

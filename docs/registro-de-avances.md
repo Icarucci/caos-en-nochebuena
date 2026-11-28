@@ -350,3 +350,15 @@ están pendientes de implementar.
   EfectoRegaloEquivocado.
 - Se verificó manualmente el descarte de cinco cartas y el robo de cinco,
   conservando el equipo activo.
+
+  ### Intercambio de regalos — 28/11/2026
+
+- Intercambia las manos completas entre quien juega la carta y otro
+  participante, reemplazando la regla anterior de una carta aleatoria.
+- La carta utilizada se descarta antes del intercambio.
+- Permite intercambiar manos vacías y jugarla como única carta.
+- No modifica equipos, vidas, roles, habilidades ni permisos de ataque.
+- Solo puede utilizarse durante el turno propio, sin ataques pendientes.
+- Cada jugador recibe en privado su nueva mano; la actividad pública
+  no revela las cartas intercambiadas.
+- Se verificó manualmente el funcionamiento.

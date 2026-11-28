@@ -32,6 +32,7 @@ import com.icarucci.caosennochebuena.modelo.efecto.EfectoPinzaDelAsador;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoAlFinalizarBola;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoDobleEntrega;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoRegaloEquivocado;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoIntercambioDeRegalos;
 
 
 public class Partida {
@@ -307,6 +308,13 @@ public class Partida {
                     return Partida.this.getCantidadCartasDe(jugador);
                 }
 
+                @Override
+                public boolean intercambiarManos(
+                        String jugador, String objetivo) {
+
+                    return Partida.this.intercambiarManos(jugador, objetivo);
+                }
+
     };
 
 
@@ -335,11 +343,10 @@ public class Partida {
                     ? EfectoCuracion.Alcance.TODOS
                     : EfectoCuracion.Alcance.PROPIO;
 
-            efectos.put(
-                    tipo,
-                    new EfectoCuracion(1, alcance, tipo.getNombre()));
+            efectos.put(tipo,new EfectoCuracion(1, alcance, tipo.getNombre()));
         }
 
+        efectos.put(TipoCarta.INTERCAMBIO_DE_REGALOS,new EfectoIntercambioDeRegalos());
         // El registro queda protegido contra modificaciones posteriores.
         return Map.copyOf(efectos);
     }
@@ -839,6 +846,38 @@ public class Partida {
         return true;
     }
 
+    private boolean intercambiarManos(String jugador, String objetivo) {
+        // Esta operación afecta únicamente a participantes activos distintos.
+        if (fase != Fase.EN_JUEGO
+                || !sigueParticipando(jugador)
+                || !sigueParticipando(objetivo)
+                || jugador.equals(objetivo)) {
+            return false;
+        }
+
+        List<Carta> manoJugador = manosPorJugador.get(jugador);
+        List<Carta> manoObjetivo = manosPorJugador.get(objetivo);
+
+        // Una mano vacía es válida; una mano inexistente no.
+        if (manoJugador == null || manoObjetivo == null) {
+            return false;
+        }
+
+        // Intercambiamos las listas completas entre sus dueños.
+        // No creamos cartas nuevas ni cambiamos sus identificadores.
+        manosPorJugador.put(jugador, manoObjetivo);
+        manosPorJugador.put(objetivo, manoJugador);
+
+        // Los equipos, vidas, roles y habilidades permanecen intactos.
+        // Tampoco cambiamos los permisos de ataque del turno.
+        registrarEvento(
+                jugador,
+                "intercambia su mano completa con",
+                objetivo);
+
+        return true;
+    }
+
     private boolean robarEquipo(String jugador, String objetivo) {
         // Validamos los participantes antes de retirar una carta.
         if (fase != Fase.EN_JUEGO
@@ -968,6 +1007,77 @@ public class Partida {
                         carta.identificador().equals(identificadorCarta)
                         && (carta.tipo() == TipoCarta.GRINCH
                             || carta.tipo() == TipoCarta.EN_TARLIPES))
+                .findFirst()
+                .orElse(null);
+    }
+
+    public synchronized boolean puedeUsarIntercambioDeRegalos(
+            String jugador,
+            String identificadorCarta,
+            String objetivo) {
+
+        // Permite informar al frontend los objetivos disponibles.
+        return buscarIntercambioDeRegalosUtilizable(
+                jugador, identificadorCarta, objetivo) != null;
+    }
+
+    public synchronized boolean usarIntercambioDeRegalos(
+            String jugador,
+            String identificadorCarta,
+            String objetivo) {
+
+        Carta intercambio = buscarIntercambioDeRegalosUtilizable(
+                jugador, identificadorCarta, objetivo);
+
+        if (intercambio == null) {
+            return false;
+        }
+
+        EfectoCarta efecto = efectosPorTipo.get(intercambio.tipo());
+
+        if (efecto == null) {
+            return false;
+        }
+
+        // Primero descartamos la carta utilizada.
+        // Por eso no se entrega al objetivo durante el intercambio.
+        manosPorJugador.get(jugador).remove(intercambio);
+        mazo.descartar(intercambio);
+
+        efecto.aplicar(contextoEfectos, jugador, objetivo);
+
+        return true;
+    }
+
+    private Carta buscarIntercambioDeRegalosUtilizable(
+            String jugador,
+            String identificadorCarta,
+            String objetivo) {
+
+        // Validamos todo antes de consumir la carta.
+        if (fase != Fase.EN_JUEGO
+                || combate.hayAtaquePendiente()
+                || !sigueParticipando(jugador)
+                || !jugador.equals(getJugadorDeTurno())
+                || identificadorCarta == null
+                || System.nanoTime() - vencimientoDelTurno >= 0) {
+            return null;
+        }
+
+        // El objetivo debe ser otro participante activo.
+        if (!sigueParticipando(objetivo)
+                || jugador.equals(objetivo)
+                || !manosPorJugador.containsKey(jugador)
+                || !manosPorJugador.containsKey(objetivo)) {
+            return null;
+        }
+
+        // No exigimos una cantidad mínima de cartas:
+        // las manos vacías también pueden intercambiarse.
+        return manosPorJugador.get(jugador).stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorCarta)
+                        && carta.tipo() == TipoCarta.INTERCAMBIO_DE_REGALOS)
                 .findFirst()
                 .orElse(null);
     }
