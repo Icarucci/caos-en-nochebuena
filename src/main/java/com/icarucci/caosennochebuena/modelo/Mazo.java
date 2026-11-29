@@ -72,6 +72,23 @@ public class Mazo {
         return List.copyOf(robadas);
     }
 
+    public void incorporarYMezclar(List<Carta> aportadas) {
+        // Validamos la lista y sus elementos antes de modificar el mazo.
+        // Las cartas deben haber sido retiradas previamente de las manos.
+        List<Carta> incorporadas = List.copyOf(
+                Objects.requireNonNull(aportadas));
+
+        // Mezclamos los aportes con todas las cartas del mazo principal.
+        // El descarte no se agrega mediante esta operación.
+        List<Carta> mezcladas = new ArrayList<>(cartas);
+        mezcladas.addAll(incorporadas);
+        Collections.shuffle(mezcladas);
+
+        // Conservamos los mismos ejemplares y sus identificadores.
+        cartas.clear();
+        cartas.addAll(mezcladas);
+    }
+
     public void descartar(Carta carta) {
         // Partida será responsable de retirar primero la carta
         // de la mano o del equipo de su dueño.

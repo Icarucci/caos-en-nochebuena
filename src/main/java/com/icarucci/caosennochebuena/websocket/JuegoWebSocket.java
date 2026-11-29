@@ -296,6 +296,25 @@ public class JuegoWebSocket extends TextWebSocketHandler {
             Partida partida = registroSalas.partidaDe(codigoSala);
             String identificador = buscarIdentificador(origen);
 
+            if (texto.startsWith("usar-carta-al-polo-norte:")) {
+                String identificadorCarta = texto.substring(
+                        "usar-carta-al-polo-norte:".length());
+
+                // La identidad proviene de la conexión.
+                // Partida comprueba turno, plazo y propiedad de la carta.
+                if (partida.usarCartaAlPoloNorte(
+                        identificador, identificadorCarta)) {
+
+                    // Cada participante recupera su mano privada actualizada.
+                    // También se actualizan cantidades, mazo y actividad.
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
             if (texto.startsWith("usar-te-guarde-un-plato:")) {
                 // Tres líneas: acción propia, comida propia y objetivo.
                 String[] datos = texto
@@ -889,6 +908,15 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         enviar(jugador,"carbones-disponibles:"+ String.join("\n", carbonesDisponibles));
         // Conservamos separado el armado de combinaciones de esta carta.
         enviarPlatosDisponibles(identificador, jugador, partida);
+        // Solo enviamos identificadores de cartas propias utilizables.
+        String cartasPoloDisponibles = partida.getManoDe(identificador).stream()
+                .filter(carta ->
+                        partida.puedeUsarCartaAlPoloNorte(
+                                identificador, carta.identificador()))
+                .map(carta -> carta.identificador())
+                .collect(java.util.stream.Collectors.joining("\n"));
+
+        enviar(jugador,"cartas-polo-disponibles:" + cartasPoloDisponibles);
     }
 
     private void enviarEstadoCombate(String identificador, Jugador jugador) {

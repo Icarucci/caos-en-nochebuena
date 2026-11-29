@@ -35,6 +35,7 @@ import com.icarucci.caosennochebuena.modelo.efecto.EfectoRegaloEquivocado;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoIntercambioDeRegalos;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoCarbon;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoTeGuardeUnPlato;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoCartaAlPoloNorte;
 
 
 public class Partida {
@@ -322,6 +323,18 @@ public class Partida {
                     return Partida.this.descartarCartaAlAzar(objetivo);
                 }
 
+                @Override
+                public Carta retirarCartaAleatoriaDeMano(String jugador) {
+                    return Partida.this.retirarCartaAleatoriaDeMano(jugador);
+                }
+
+                @Override
+                public void incorporarCartasAlMazoYMezclar(
+                        List<Carta> aportadas) {
+
+                    mazo.incorporarYMezclar(aportadas);
+                }
+
     };
 
 
@@ -376,6 +389,10 @@ public class Partida {
         efectos.put(
                 TipoCarta.REGALO_EQUIVOCADO,
                 new EfectoRegaloEquivocado());
+
+        efectos.put(
+                TipoCarta.CARTA_AL_POLO_NORTE,
+                new EfectoCartaAlPoloNorte());
 
         // Cartas que afectan equipos.
         // Grinch transfiere a la mano; En tarlipes envía al descarte.
@@ -886,25 +903,36 @@ public class Partida {
         return true;
     }
 
-    private boolean descartarCartaAlAzar(String objetivo) {
-        if (fase != Fase.EN_JUEGO || !sigueParticipando(objetivo)) {
-            return false;
+    private Carta retirarCartaAleatoriaDeMano(String jugador) {
+        if (fase != Fase.EN_JUEGO || !sigueParticipando(jugador)) {
+            return null;
         }
 
-        List<Carta> mano = manosPorJugador.get(objetivo);
+        List<Carta> mano = manosPorJugador.get(jugador);
 
         if (mano == null || mano.isEmpty()) {
-            return false;
+            return null;
         }
 
-        // Sorteamos sobre una copia para no cambiar el orden
-        // de las cartas que conserva el jugador.
+        // Sorteamos sobre una copia para conservar el orden
+        // de las cartas que permanecen en la mano.
         List<Carta> candidatas = new ArrayList<>(mano);
         Collections.shuffle(candidatas);
         Carta elegida = candidatas.get(0);
 
-        // Movemos el mismo ejemplar desde la mano al descarte.
+        // La retiramos sin decidir todavía su destino.
         mano.remove(elegida);
+        return elegida;
+    }
+
+    private boolean descartarCartaAlAzar(String objetivo) {
+        // Carbón reutiliza la retirada y después envía la carta al descarte.
+        Carta elegida = retirarCartaAleatoriaDeMano(objetivo);
+
+        if (elegida == null) {
+            return false;
+        }
+
         mazo.descartar(elegida);
 
         registrarEvento(
@@ -1084,6 +1112,66 @@ public class Partida {
     private record CartasParaCompartirComida(
             Carta accion,
             Carta comida) {
+    }
+
+    public synchronized boolean puedeUsarCartaAlPoloNorte(
+            String jugador, String identificadorCarta) {
+
+        // Permite habilitar la carta en la interfaz.
+        return buscarCartaAlPoloNorteUtilizable(
+                jugador, identificadorCarta) != null;
+    }
+
+    public synchronized boolean usarCartaAlPoloNorte(
+            String jugador, String identificadorCarta) {
+
+        Carta accion = buscarCartaAlPoloNorteUtilizable(
+                jugador, identificadorCarta);
+
+        if (accion == null) {
+            return false;
+        }
+
+        EfectoCarta efecto = efectosPorTipo.get(accion.tipo());
+
+        if (efecto == null) {
+            return false;
+        }
+
+        // La acción se juega primero y no forma parte de los aportes.
+        manosPorJugador.get(jugador).remove(accion);
+        mazo.descartar(accion);
+
+        // El efecto recoge todos los aportes antes de repartir.
+        efecto.aplicar(contextoEfectos, jugador, null);
+
+        // No modifica equipos ni permisos de lanzamiento.
+        return true;
+    }
+
+    private Carta buscarCartaAlPoloNorteUtilizable(
+            String jugador, String identificadorCarta) {
+
+        // Solo durante el turno propio, sin ataques pendientes
+        // y antes de que termine el tiempo disponible.
+        if (fase != Fase.EN_JUEGO
+                || combate.hayAtaquePendiente()
+                || !sigueParticipando(jugador)
+                || !jugador.equals(getJugadorDeTurno())
+                || identificadorCarta == null
+                || System.nanoTime() - vencimientoDelTurno >= 0) {
+            return null;
+        }
+
+        // Puede jugarse aunque sea la única carta del jugador.
+        // En ese caso no aportará ni recibirá, pero los demás sí
+        // participarán cuando tengan cartas.
+        return manosPorJugador.getOrDefault(jugador, List.of()).stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorCarta)
+                        && carta.tipo() == TipoCarta.CARTA_AL_POLO_NORTE)
+                .findFirst()
+                .orElse(null);
     }
 
     public synchronized boolean puedeUsarTeGuardeUnPlato(

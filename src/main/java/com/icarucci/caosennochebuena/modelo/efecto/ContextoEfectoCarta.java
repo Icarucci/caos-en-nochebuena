@@ -1,6 +1,7 @@
 package com.icarucci.caosennochebuena.modelo.efecto;
 
 import java.util.List;
+import com.icarucci.caosennochebuena.modelo.Carta;
 
 // Define las operaciones que un efecto puede solicitar a la partida.
 // No expone mapas de jugadores, manos ni otros datos modificables.
@@ -63,4 +64,11 @@ public interface ContextoEfectoCarta {
     // Descarta una carta aleatoria de la mano del objetivo.
     // Devuelve false si no tiene cartas disponibles.
     boolean descartarCartaAlAzar(String objetivo);
+
+    // Retira una carta aleatoria de la mano sin descartarla.
+    // Devuelve null si el jugador no puede aportar.
+    Carta retirarCartaAleatoriaDeMano(String jugador);
+
+    // Incorpora las cartas aportadas al mazo principal y mezcla todo.
+    void incorporarCartasAlMazoYMezclar(List<Carta> aportadas);
 }

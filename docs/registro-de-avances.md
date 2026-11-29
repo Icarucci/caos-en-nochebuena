@@ -384,3 +384,17 @@ están pendientes de implementar.
 - No modifica equipos ni el permiso de lanzar bolas.
 - Se verificó manualmente el consumo de ambas cartas, la recuperación
   de una vida del objetivo y la conservación del equipo.
+
+  ### Carta al Polo Norte — 29/11/2026
+
+- Reemplaza el efecto anterior de mirar tres cartas y elegir una.
+- Después de descartar la acción, cada participante activo con cartas
+  aporta un ejemplar aleatorio de su mano.
+- Primero se retiran todos los aportes, después se mezclan con el mazo
+  completo y finalmente cada aportante recibe una carta.
+- Quienes tienen la mano vacía no aportan ni reciben.
+- Los equipos permanecen colocados y las cartas aportadas no se revelan
+  en la actividad pública.
+- Se reutilizó la retirada aleatoria de cartas, también utilizada por Carbón.
+- Se verificaron manualmente los aportes, la devolución y la exclusión
+  de un participante con la mano vacía.

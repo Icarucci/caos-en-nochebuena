@@ -52,6 +52,8 @@ let carbonesDisponibles = new Map();
 let platosDisponibles = new Map();
 // Relaciona cada carta propia con los objetivos permitidos por Java.
 let accionesEquipoDisponibles = new Map();
+// Cartas propias que el servidor permite jugar.
+let cartasPoloDisponibles = new Set();
 let vidasPorNombre = new Map();
 let ataqueActual = null;
 let permisoParaAtacar = false;
@@ -323,6 +325,7 @@ function conectar(sesion, accion) {
   intercambiosDisponibles.clear();
   carbonesDisponibles.clear();
   platosDisponibles.clear();
+  cartasPoloDisponibles.clear();
   actualizarControlesAcciones();
   // No conservamos permisos de una conexión anterior.
   comidasDisponibles.clear();
@@ -610,6 +613,17 @@ function conectar(sesion, accion) {
       return;
     }
 
+    if (mensaje.startsWith("cartas-polo-disponibles:")) {
+      const texto = mensaje.slice("cartas-polo-disponibles:".length);
+
+      cartasPoloDisponibles = new Set(
+        texto === "" ? [] : texto.split("\n")
+      );
+
+      actualizarControlesAcciones();
+      return;
+    }
+
     if (mensaje.startsWith("mano:")) {
       const texto = mensaje.slice("mano:".length);
       const datos = texto === "" ? [] : texto.split("\n");
@@ -631,6 +645,29 @@ function conectar(sesion, accion) {
         // implementemos jugar y descartar cartas.
         elemento.dataset.identificador = identificador;
         elemento.dataset.tipo = tipo;
+
+        if (tipo === "CARTA_AL_POLO_NORTE") {
+          const boton = document.createElement("button");
+
+          boton.type = "button";
+          boton.textContent = "Enviar al Polo Norte";
+          boton.dataset.poloNorte = identificador;
+          boton.disabled = true;
+
+          boton.addEventListener("click", () => {
+            if (boton.disabled || partidaFinalizada) {
+              return;
+            }
+
+            // Java determina quién aporta, sortea las cartas,
+            // mezcla el mazo y reparte únicamente a los aportantes.
+            if (enviar(`usar-carta-al-polo-norte:${identificador}`)) {
+              boton.disabled = true;
+            }
+          });
+
+          elemento.append(" ", boton);
+        }
 
         if (tipo === "TE_GUARDE_UN_PLATO") {
           const selectorComida = document.createElement("select");
@@ -1273,6 +1310,12 @@ function actualizarControlesAcciones() {
 
   // También actualiza los selectores recién creados
   // y deshabilita sus controles al finalizar la partida.
+  document.querySelectorAll(
+    "button[data-polo-norte]"
+  ).forEach((boton) => {
+    boton.disabled = partidaFinalizada
+      || !cartasPoloDisponibles.has(boton.dataset.poloNorte);
+  });
   actualizarControlesIntercambio();
   actualizarControlesCarbon();
   actualizarControlesPlatos();
