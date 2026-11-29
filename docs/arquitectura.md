@@ -28,6 +28,7 @@ Los paquetes están dentro de com.icarucci.caosennochebuena:
 | Paquete | Responsabilidad |
 |---|---|
 | modelo | Estado de la partida, reglas, cartas, roles y habilidades. |
+| modelo.efecto | Comportamientos de cartas y contratos para efectos automáticos, elecciones y recorridos. |
 | servicio | Registro de salas y reparto aleatorio de roles y habilidades. |
 | controlador | Endpoints HTTP para crear y consultar salas. |
 | websocket | Conexiones, recepción de mensajes y envío de estados. |
@@ -60,6 +61,10 @@ y eliminan las salas que permanecen sin conexiones.
 - Separar progresivamente de JuegoWebSocket la gestión de conexiones
   y la construcción de mensajes.
 - Mantener documentadas las decisiones a medida que crezca el juego.
+- Ampliar las pruebas automáticas de cartas, elecciones, recorridos
+  e interrupciones.
+- Extraer progresivamente responsabilidades de Partida a medida que
+  crezcan, conservando las operaciones de estado protegidas.
 
 ## Chat e historial de mensajes
 
@@ -162,6 +167,14 @@ Actualmente lo implementan:
 - EfectoCuracion.
 - EfectoGrinch.
 - EfectoEnTarlipes.
+- EfectoAmigoInvisible.
+- EfectoIntercambioDeRegalos.
+- EfectoCarbon.
+- EfectoGuerraDeNieve.
+- EfectoTeGuardeUnPlato.
+- EfectoCartaAlPoloNorte.
+- EfectoRegaloEquivocado.
+- EfectoApagonNavideno.
 
 Partida valida la solicitud antes de consumir la carta y ejecutar su efecto.
 
@@ -283,3 +296,173 @@ El robo de Lo recalentado utiliza esta operación normal del mazo.
 
 Las pruebas de MazoRecicladoTest se encuentran en src/test/java y verifican
 la conservación de la carta superior y el momento del reciclado.
+
+## Cartas de acción
+
+Las ocho cartas de acción tienen sus efectos implementados.
+
+| Carta | Comportamiento |
+| --- | --- |
+| Amigo invisible | Reserva dos cartas; el jugador elige cuál conservar y después a quién regalar la restante. |
+| Intercambio de regalos | Intercambia las manos completas después de descartar la acción. Admite manos vacías. |
+| Carbón | Hace descartar una carta aleatoria de la mano de otro participante. |
+| Guerra de nieve | Genera ataques consecutivos contra los otros participantes en orden de turnos. |
+| ¡Te guardé un plato! | Consume la acción y una comida individual para recuperar una vida de otro participante. |
+| Carta al Polo Norte | Cada participante con cartas aporta una al azar; se mezclan los aportes con el mazo y cada aportante recibe una carta. |
+| Regalo equivocado | Descarta la mano restante y roba la misma cantidad. No puede jugarse como única carta. |
+| Apagón navideño | Interviene durante una bola pendiente, cancela su resolución y termina el turno actual. |
+
+Partida valida la propiedad de los ejemplares, el momento de uso y los
+participantes antes de consumir cartas. Los efectos utilizan el contexto
+para ejecutar las operaciones correspondientes.
+
+Las cartas no modifican equipos colocados salvo que su regla lo indique.
+Las cantidades de cartas pueden superar cuatro durante el turno; el límite
+se aplica al finalizarlo.
+
+### Operaciones reutilizables
+
+ContextoEfectoCarta ofrece operaciones sobre el estado sin exponer las
+colecciones internas de Partida.
+
+Entre ellas se encuentran:
+
+- Recuperar vidas y aplicar daño directo.
+- Robar del mazo, reservar cartas y entregarlas a una mano.
+- Retirar una carta aleatoria sin decidir todavía su destino.
+- Descartar cartas y transferirlas entre manos.
+- Equipar, desequipar y robar equipos.
+- Abrir, actualizar y cerrar elecciones.
+- Iniciar e interrumpir recorridos.
+- Cancelar ataques y finalizar el turno con descarte aleatorio.
+
+Los efectos registran sus activaciones y mensajes particulares.
+Las operaciones generales pueden registrar los cambios que efectivamente
+realizan, como recuperar vidas, recibir cartas o descartar.
+
+## Elecciones pendientes
+
+EleccionPendiente es un estado inmutable que conserva:
+
+- El identificador del paso vigente.
+- Quién inició el efecto.
+- Su tipo y etapa.
+- Las cartas reservadas.
+- Los identificadores de las cartas seleccionadas.
+- El orden de participantes y la posición de quien debe responder.
+
+Las actualizaciones generan identificadores nuevos para rechazar
+respuestas atrasadas.
+
+El modelo admite varias selecciones y un orden de participantes.
+Actualmente se utiliza para Amigo invisible, cuya elección realiza
+únicamente el iniciador. La elección inicial de habilidades conserva
+su implementación independiente.
+
+EfectoEleccionPendiente define las respuestas y la resolución por tiempo.
+Cada implementación determina las cantidades permitidas, los destinatarios
+y el destino de las cartas.
+
+### Amigo invisible
+
+La acción se descarta antes de reservar las opciones del mazo.
+Las cartas reservadas no pertenecen todavía a ninguna mano.
+
+La resolución tiene dos etapas:
+
+1. Elegir la carta que se conserva.
+2. Elegir a otro participante activo para recibir la restante.
+
+Si solo puede obtenerse una carta, se entrega directamente al iniciador.
+Si no existe ninguna disponible, la jugada se rechaza antes de consumirla.
+
+Durante la elección se bloquean las otras jugadas y el cierre voluntario
+del turno, pero el reloj sigue corriendo.
+
+Al vencer el tiempo:
+
+- Si falta la elección de carta, se sortea una.
+- Si ya existe una elección, se conserva.
+- El destinatario se sortea entre los otros participantes activos.
+- Después se procesa el vencimiento normal del turno.
+
+La reconexión recupera el mismo estado sin repetir el robo.
+Si se cancela la elección por abandono o finalización de la partida,
+sus reservas pasan al descarte.
+
+### Privacidad de las elecciones
+
+JuegoWebSocket envía las opciones y selecciones únicamente a quien debe
+responder. Los demás reciben información pública de actividad, sin conocer
+el contenido reservado.
+
+El destinatario se selecciona mediante su nombre público. Los identificadores
+de acceso de otros jugadores no se incluyen en las opciones enviadas.
+
+## Recorridos de efectos
+
+RecorridoPendiente conserva al iniciador, el orden de participantes y la
+posición siguiente. No ejecuta acciones ni define reglas particulares.
+
+EfectoRecorrido determina qué hacer en cada paso, si espera una respuesta,
+si pausa el turno y cómo anunciar su finalización.
+
+Partida coordina el avance y conserva el estado mientras el paso espera.
+Actualmente se utiliza para Guerra de nieve.
+
+### Guerra de nieve
+
+El orden se prepara desde el jugador siguiente al iniciador.
+Cada paso genera una bola y espera a que termine toda su cadena de
+devoluciones antes de continuar.
+
+Los participantes que ya no siguen activos se omiten.
+El recorrido se detiene si el iniciador abandona, queda eliminado
+o finaliza la partida.
+
+La acción no consume cartas de Bola de nieve ni modifica los lanzamientos
+normales o los beneficios de Doble entrega.
+
+El reloj del turno permanece pausado durante la guerra.
+Cada bola y devolución mantiene su propio plazo de respuesta.
+
+## Interrupciones y Apagón navideño
+
+Cerrar una bola puede continuar un recorrido. Para una interrupción se
+utilizan operaciones que permiten detener el recorrido completo y cancelar
+el ataque sin iniciar otro ni activar beneficios por bloqueo.
+
+Apagón navideño puede utilizarlo cualquier participante activo durante
+una bola pendiente, incluido quien la lanzó.
+
+Su efecto ejecuta este orden:
+
+1. Registra el apagón sin identificar al autor.
+2. Interrumpe el recorrido, si existe.
+3. Cancela el ataque pendiente.
+4. Finaliza el turno con descarte aleatorio del exceso.
+
+Los daños y efectos ya resueltos se conservan.
+Apagón no interrumpe las elecciones de Amigo invisible.
+
+El servidor exige el identificador del ataque vigente. Una solicitud
+atrasada se rechaza sin consumir la carta.
+
+La carta se descarta sin reemplazo. El anonimato corresponde a los mensajes
+públicos; las cantidades reales de cartas siguen visibles y permiten
+deducciones sobre quién pudo utilizarla.
+
+## Verificación y evolución
+
+La verificación actual combina pruebas automáticas del mazo con pruebas
+manuales de cartas, equipos, elecciones, reconexiones e interrupciones.
+
+Queda pendiente ampliar las pruebas automáticas de reglas e interacciones.
+
+También se prevé separar progresivamente responsabilidades de Partida y
+JuegoWebSocket, manteniendo las reglas particulares en sus efectos y las
+operaciones comunes disponibles mediante contratos claros.
+
+La interfaz actual utiliza controles provisorios. La futura interfaz React
+podrá reutilizar el protocolo y los estados del servidor, mostrando las
+elecciones mediante cartas seleccionables.

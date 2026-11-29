@@ -3,15 +3,15 @@ package com.icarucci.caosennochebuena.modelo;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-
-import com.icarucci.caosennochebuena.servicio.RepartidorDeHabilidades;
-
 import java.util.HashMap;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.time.Duration;
 import java.util.EnumMap;
+import java.util.Objects;
+
+import com.icarucci.caosennochebuena.servicio.RepartidorDeHabilidades;
 
 import com.icarucci.caosennochebuena.modelo.efecto.ContextoEfectoCarta;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoCarta;
@@ -31,6 +31,16 @@ import com.icarucci.caosennochebuena.modelo.efecto.EfectoAlCausarDanio;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoPinzaDelAsador;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoAlFinalizarBola;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoDobleEntrega;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoRegaloEquivocado;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoIntercambioDeRegalos;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoCarbon;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoTeGuardeUnPlato;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoCartaAlPoloNorte;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoAmigoInvisible;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoEleccionPendiente;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoRecorrido;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoGuerraDeNieve;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoApagonNavideno;
 
 
 public class Partida {
@@ -76,6 +86,13 @@ public class Partida {
     private long vencimientoDelTurno;
     // Cada partida administra sus ataques mediante su propio Combate.
     private final Combate combate = new Combate();
+    // Conserva las cartas reservadas y el progreso de una elección.
+    // Solo puede existir una elección activa a la vez.
+    private EleccionPendiente eleccionPendiente;
+
+    // Estado del recorrido y comportamiento que ejecuta sus pasos.
+    private RecorridoPendiente recorridoPendiente;
+    private EfectoRecorrido efectoRecorrido;
 
     // Tiempo que conservamos del turno mientras se resuelve el ataque.
     private long tiempoDeTurnoPausado;
@@ -101,10 +118,20 @@ public class Partida {
     // No guardamos aquí el contenido de las manos.
     private final List<EventoActividad> eventosPendientes = new ArrayList<>();
 
+    // Compartimos la misma instancia entre el inicio de la carta
+    // y la resolución de sus elecciones. El estado está en Partida.
+    private final EfectoAmigoInvisible efectoAmigoInvisible = new EfectoAmigoInvisible();
+
     // Asociamos los tipos implementados con sus comportamientos.
     // Los efectos no guardan información particular de un jugador.
     // Construimos una sola vez la asociación entre cartas y efectos.
     private final Map<TipoCarta, EfectoCarta> efectosPorTipo = crearEfectosDeCartas();
+
+    // Relaciona cada elección con el comportamiento que sabe resolverla.
+    private final Map<EleccionPendiente.Tipo, EfectoEleccionPendiente>
+            efectosDeEleccion = Map.of(
+                    EleccionPendiente.Tipo.AMIGO_INVISIBLE,
+                    efectoAmigoInvisible);
 
     // Los beneficios de inicio de turno tienen su propio registro.
     // Equipar una carta no ejecuta automáticamente estos efectos.
@@ -301,6 +328,160 @@ public class Partida {
                             jugador, objetivo);
                 }
 
+                @Override
+                public int getCantidadCartasDe(String jugador) {
+                    return Partida.this.getCantidadCartasDe(jugador);
+                }
+
+                @Override
+                public boolean intercambiarManos(
+                        String jugador, String objetivo) {
+
+                    return Partida.this.intercambiarManos(jugador, objetivo);
+                }
+
+                @Override
+                public boolean descartarCartaAlAzar(String objetivo) {
+                    return Partida.this.descartarCartaAlAzar(objetivo);
+                }
+
+                @Override
+                public Carta retirarCartaAleatoriaDeMano(String jugador) {
+                    return Partida.this.retirarCartaAleatoriaDeMano(jugador);
+                }
+
+                @Override
+                public void incorporarCartasAlMazoYMezclar(
+                        List<Carta> aportadas) {
+
+                    mazo.incorporarYMezclar(aportadas);
+                }
+
+                @Override
+                public List<Carta> reservarCartasDelMazo(int cantidad) {
+                    // Usamos el robo habitual, incluido el reciclado,
+                    // pero las cartas todavía no pertenecen a una mano.
+                    return mazo.robar(cantidad);
+                }
+
+                @Override
+                public void abrirEleccion(EleccionPendiente nuevaEleccion) {
+                    Objects.requireNonNull(nuevaEleccion);
+
+                    // No sobrescribimos otra elección ni un ataque activo.
+                    // Esta es una protección interna; la jugada se validará
+                    // antes de consumir la carta y reservar opciones.
+                    // Un recorrido puede generar su propia elección.
+                    // No permitimos sobrescribir un ataque o una elección.
+                    if (fase != Fase.EN_JUEGO
+                            || combate.hayAtaquePendiente()
+                            || eleccionPendiente != null) {
+                        throw new IllegalStateException(
+                                "No se puede abrir otra elección");
+                    }
+
+                    eleccionPendiente = nuevaEleccion;
+                }
+
+                @Override
+                public void entregarCarta(String jugador, Carta carta) {
+                    Objects.requireNonNull(carta);
+
+                    List<Carta> mano = manosPorJugador.get(jugador);
+
+                    // Una entrega no debe crear manos para jugadores
+                    // que ya no pueden recibir cartas.
+                    if (fase != Fase.EN_JUEGO
+                            || !sigueParticipando(jugador)
+                            || mano == null) {
+                        throw new IllegalStateException(
+                                "El jugador no puede recibir la carta");
+                    }
+
+                    // Conservamos el mismo ejemplar y su identificador.
+                    mano.add(carta);
+
+                    // La carta concreta se enviará únicamente a su dueño.
+                    registrarEvento(
+                            jugador,
+                            "recibe una carta.",
+                            null);
+                }
+
+                @Override
+                public void actualizarEleccion(
+                        String identificadorActual,
+                        EleccionPendiente actualizada) {
+
+                    Objects.requireNonNull(actualizada);
+
+                    // Protegemos el paso actual frente a respuestas atrasadas.
+                    if (eleccionPendiente == null
+                            || !eleccionPendiente.identificador()
+                                    .equals(identificadorActual)) {
+                        throw new IllegalStateException(
+                                "La elección ya no está vigente");
+                    }
+
+                    // Actualizar un paso no debe cambiar el efecto de origen.
+                    if (!eleccionPendiente.iniciador()
+                                .equals(actualizada.iniciador())
+                            || eleccionPendiente.tipo() != actualizada.tipo()) {
+                        throw new IllegalArgumentException(
+                                "La actualización pertenece a otra elección");
+                    }
+
+                    eleccionPendiente = actualizada;
+                }
+
+                @Override
+                public void cerrarEleccion(String identificadorActual) {
+                    if (eleccionPendiente == null
+                            || !eleccionPendiente.identificador()
+                                    .equals(identificadorActual)) {
+                        throw new IllegalStateException(
+                                "La elección ya no está vigente");
+                    }
+
+                    // Cerrar no entrega ni descarta las reservas.
+                    // Quien resuelve debe gestionar su destino.
+                    eleccionPendiente = null;
+                }
+
+                @Override
+                public List<String> getOtrosParticipantesEnOrden(
+                        String jugador) {
+
+                    return Partida.this.getOtrosParticipantesEnOrden(jugador);
+                }
+
+                @Override
+                public void iniciarRecorrido(
+                        RecorridoPendiente recorrido,
+                        EfectoRecorrido efecto) {
+
+                    Partida.this.iniciarRecorridoPendiente(
+                            recorrido, efecto);
+                }
+
+                @Override
+                public void interrumpirRecorrido() {
+                    // Reutilizamos la finalización y su limpieza.
+                    finalizarRecorridoPendiente(
+                            EfectoRecorrido.MotivoFinalizacion
+                                    .INTERRUMPIDO_POR_EFECTO);
+                }
+
+                @Override
+                public void cancelarAtaque() {
+                    Partida.this.cancelarAtaqueSinContinuar();
+                }
+
+                @Override
+                public void finalizarTurnoConDescarteAleatorio() {
+                    Partida.this.finalizarTurnoConDescarteAleatorio();
+                }
+
     };
 
 
@@ -309,16 +490,22 @@ public class Partida {
         Map<TipoCarta, EfectoCarta> efectos =
                 new EnumMap<>(TipoCarta.class);
 
-        efectos.put(TipoCarta.BOLA_DE_NIEVE, new EfectoBolaDeNieve());
-        efectos.put(TipoCarta.ESQUIVAR, new EfectoEsquivar());
-        efectos.put(TipoCarta.DEVOLVER, new EfectoDevolver());
+        // Ataques.
+        efectos.put(
+                TipoCarta.BOLA_DE_NIEVE,
+                new EfectoBolaDeNieve());
 
-        // Comparten la categoría, pero sus efectos tienen destinos distintos.
-        efectos.put(TipoCarta.GRINCH, new EfectoGrinch());
-        efectos.put(TipoCarta.EN_TARLIPES, new EfectoEnTarlipes());
+        // Defensas.
+        efectos.put(
+                TipoCarta.ESQUIVAR,
+                new EfectoEsquivar());
 
-        // Todas las comidas actuales recuperan una vida.
-        // Compartimos la implementación y configuramos su alcance y nombre.
+        efectos.put(
+                TipoCarta.DEVOLVER,
+                new EfectoDevolver());
+
+        // Comidas: comparten el efecto de recuperar una vida.
+        // Configuramos el alcance y el nombre de cada una.
         for (TipoCarta tipo : TipoCarta.values()) {
             if (tipo.getCategoria() != CategoriaCarta.COMIDA) {
                 continue;
@@ -332,6 +519,49 @@ public class Partida {
                     tipo,
                     new EfectoCuracion(1, alcance, tipo.getNombre()));
         }
+
+        // Acciones implementadas.
+        efectos.put(
+                TipoCarta.APAGON_NAVIDENO,
+                new EfectoApagonNavideno());
+
+        efectos.put(
+                TipoCarta.GUERRA_DE_NIEVE,
+                new EfectoGuerraDeNieve());
+
+        efectos.put(
+                TipoCarta.AMIGO_INVISIBLE,
+                efectoAmigoInvisible);
+
+        efectos.put(
+                TipoCarta.INTERCAMBIO_DE_REGALOS,
+                new EfectoIntercambioDeRegalos());
+
+        efectos.put(
+                TipoCarta.CARBON,
+                new EfectoCarbon());
+
+        efectos.put(
+                TipoCarta.TE_GUARDE_UN_PLATO,
+                new EfectoTeGuardeUnPlato());
+
+        efectos.put(
+                TipoCarta.REGALO_EQUIVOCADO,
+                new EfectoRegaloEquivocado());
+
+        efectos.put(
+                TipoCarta.CARTA_AL_POLO_NORTE,
+                new EfectoCartaAlPoloNorte());
+
+        // Cartas que afectan equipos.
+        // Grinch transfiere a la mano; En tarlipes envía al descarte.
+        efectos.put(
+                TipoCarta.GRINCH,
+                new EfectoGrinch());
+
+        efectos.put(
+                TipoCarta.EN_TARLIPES,
+                new EfectoEnTarlipes());
 
         // El registro queda protegido contra modificaciones posteriores.
         return Map.copyOf(efectos);
@@ -393,6 +623,11 @@ public class Partida {
                     || abandonoElJugadorDeTurno);
 
         jugadoresQueAbandonaron.add(identificador);
+
+        // Abandonar cancela la elección del jugador.
+        // Una desconexión temporal no ejecuta este método.
+        cancelarEleccionPendienteDe(identificador);
+
         descartarManoDe(identificador);
 
         // Abandonar libera también la zona de equipo.
@@ -567,6 +802,37 @@ public class Partida {
         return ordenDeTurnos.get(posicionDeTurno);
     }
 
+    private void finalizarTurnoConDescarteAleatorio() {
+        // Esta operación no debe dejar una resolución incompleta.
+        if (fase != Fase.EN_JUEGO || hayAccionPendiente()) {
+            throw new IllegalStateException(
+                    "Primero deben cerrarse las acciones pendientes");
+        }
+
+        String jugadorDeTurno = getJugadorDeTurno();
+
+        int exceso = Math.max(
+                0,
+                manosPorJugador.get(jugadorDeTurno).size() - 4);
+
+        // Reutilizamos el descarte aleatorio que ya utiliza el temporizador.
+        descartarExcesoAlAzar(jugadorDeTurno);
+
+        // Es una interrupción, no un turno perdido por tiempo.
+        // Corta la secuencia de vencimientos consecutivos.
+        turnosPerdidos.remove(jugadorDeTurno);
+
+        // Identifica al dueño del turno, que es información pública.
+        // No identifica a quien provocó la interrupción.
+        registrarEvento(
+                jugadorDeTurno,
+                "finaliza su turno por interrupción y descarta "
+                        + exceso + " carta(s).",
+                null);
+
+        avanzarTurno();
+    }
+
     public synchronized boolean terminarTurno(String identificador) {
         // Conservamos la llamada existente para una mano sin exceso.
         return terminarTurno(identificador, List.of());
@@ -575,7 +841,7 @@ public class Partida {
     public synchronized boolean terminarTurno(String identificador, List<String> cartasADescartar) {
 
         if (fase != Fase.EN_JUEGO
-                || combate.getAtaquePendiente() != null
+                || hayAccionPendiente()
                 || !ordenDeTurnos.get(posicionDeTurno).equals(identificador)
                 || jugadoresQueAbandonaron.contains(identificador)
                 || jugadoresEliminados.contains(identificador)) {
@@ -639,6 +905,7 @@ public class Partida {
         if (numeroDeTurno >= 24) {
             resultado = ResultadoPartida.VICTORIA_PAPA_NOEL;
             fase = Fase.TERMINADA;
+            cancelarEleccionPendiente();
             return;
         }
 
@@ -704,6 +971,31 @@ public class Partida {
             && vidasPorJugador.getOrDefault(identificador, 0) > 0;
     }
 
+    private List<String> getOtrosParticipantesEnOrden(String jugador) {
+        int posicion = ordenDeTurnos.indexOf(jugador);
+
+        if (posicion < 0) {
+            return List.of();
+        }
+
+        List<String> participantes = new ArrayList<>();
+
+        // Recorremos desde el siguiente, sin incluir al iniciador.
+        for (int desplazamiento = 1;
+                desplazamiento < ordenDeTurnos.size();
+                desplazamiento++) {
+
+            int indice = (posicion + desplazamiento) % ordenDeTurnos.size();
+            String candidato = ordenDeTurnos.get(indice);
+
+            if (sigueParticipando(candidato)) {
+                participantes.add(candidato);
+            }
+        }
+
+        return List.copyOf(participantes);
+    }
+
     private boolean tieneDefensaDisponible(String identificador) {
         // Por ahora comprobamos las defensas que ya podemos ejecutar.
         // Aquí incorporaremos las habilidades, equipos y otras cartas
@@ -762,7 +1054,7 @@ public class Partida {
         // Solo permitimos equipar durante el turno propio,
         // sin ataques pendientes y antes de que venza el tiempo.
         if (fase != Fase.EN_JUEGO
-                || combate.hayAtaquePendiente()
+                || hayAccionPendiente()
                 || !sigueParticipando(jugador)
                 || !jugador.equals(getJugadorDeTurno())
                 || identificadorCarta == null
@@ -827,6 +1119,78 @@ public class Partida {
         registrarEvento(
                 jugador,
                 "roba una carta de recuperación de vida de",
+                objetivo);
+
+        return true;
+    }
+
+    private Carta retirarCartaAleatoriaDeMano(String jugador) {
+        if (fase != Fase.EN_JUEGO || !sigueParticipando(jugador)) {
+            return null;
+        }
+
+        List<Carta> mano = manosPorJugador.get(jugador);
+
+        if (mano == null || mano.isEmpty()) {
+            return null;
+        }
+
+        // Sorteamos sobre una copia para conservar el orden
+        // de las cartas que permanecen en la mano.
+        List<Carta> candidatas = new ArrayList<>(mano);
+        Collections.shuffle(candidatas);
+        Carta elegida = candidatas.get(0);
+
+        // La retiramos sin decidir todavía su destino.
+        mano.remove(elegida);
+        return elegida;
+    }
+
+    private boolean descartarCartaAlAzar(String objetivo) {
+        // Carbón reutiliza la retirada y después envía la carta al descarte.
+        Carta elegida = retirarCartaAleatoriaDeMano(objetivo);
+
+        if (elegida == null) {
+            return false;
+        }
+
+        mazo.descartar(elegida);
+
+        registrarEvento(
+                objetivo,
+                "descarta una carta al azar.",
+                null);
+
+        return true;
+    }
+    
+    private boolean intercambiarManos(String jugador, String objetivo) {
+        // Esta operación afecta únicamente a participantes activos distintos.
+        if (fase != Fase.EN_JUEGO
+                || !sigueParticipando(jugador)
+                || !sigueParticipando(objetivo)
+                || jugador.equals(objetivo)) {
+            return false;
+        }
+
+        List<Carta> manoJugador = manosPorJugador.get(jugador);
+        List<Carta> manoObjetivo = manosPorJugador.get(objetivo);
+
+        // Una mano vacía es válida; una mano inexistente no.
+        if (manoJugador == null || manoObjetivo == null) {
+            return false;
+        }
+
+        // Intercambiamos las listas completas entre sus dueños.
+        // No creamos cartas nuevas ni cambiamos sus identificadores.
+        manosPorJugador.put(jugador, manoObjetivo);
+        manosPorJugador.put(objetivo, manoJugador);
+
+        // Los equipos, vidas, roles y habilidades permanecen intactos.
+        // Tampoco cambiamos los permisos de ataque del turno.
+        registrarEvento(
+                jugador,
+                "intercambia su mano completa con",
                 objetivo);
 
         return true;
@@ -938,7 +1302,7 @@ public class Partida {
         // Solo durante el turno propio, antes del vencimiento
         // y sin un ataque esperando respuesta.
         if (fase != Fase.EN_JUEGO
-                || combate.hayAtaquePendiente()
+                || hayAccionPendiente()
                 || !sigueParticipando(jugador)
                 || !jugador.equals(getJugadorDeTurno())
                 || identificadorCarta == null
@@ -961,6 +1325,587 @@ public class Partida {
                         carta.identificador().equals(identificadorCarta)
                         && (carta.tipo() == TipoCarta.GRINCH
                             || carta.tipo() == TipoCarta.EN_TARLIPES))
+                .findFirst()
+                .orElse(null);
+    }
+
+    // Agrupa los dos ejemplares validados sin modificar sus datos.
+    private record CartasParaCompartirComida(
+            Carta accion,
+            Carta comida) {
+    }
+
+    public synchronized boolean puedeUsarApagonNavideno(
+            String jugador, String identificadorCarta) {
+
+        AtaquePendiente ataque = combate.getAtaquePendiente();
+
+        return ataque != null
+                && buscarApagonNavidenoUtilizable(
+                        jugador,
+                        identificadorCarta,
+                        ataque.identificador()) != null;
+    }
+
+    public synchronized boolean usarApagonNavideno(
+            String jugador,
+            String identificadorCarta,
+            String identificadorAtaque) {
+
+        Carta apagon = buscarApagonNavidenoUtilizable(
+                jugador,
+                identificadorCarta,
+                identificadorAtaque);
+
+        if (apagon == null) {
+            return false;
+        }
+
+        EfectoCarta efecto = efectosPorTipo.get(apagon.tipo());
+
+        if (efecto == null) {
+            return false;
+        }
+
+        // Consumimos el ejemplar sin registrar públicamente su autor.
+        manosPorJugador.get(jugador).remove(apagon);
+        mazo.descartar(apagon);
+
+        // La validación y la ejecución ocurren bajo el mismo bloqueo.
+        // El ataque no puede cambiar entre ambos pasos.
+        efecto.aplicar(contextoEfectos, jugador, null);
+
+        return true;
+    }
+
+    private Carta buscarApagonNavidenoUtilizable(
+            String jugador,
+            String identificadorCarta,
+            String identificadorAtaque) {
+
+        AtaquePendiente ataque = combate.getAtaquePendiente();
+
+        // Esta intervención necesita un ataque activo.
+        // No usamos hayAccionPendiente para rechazarlo.
+        if (fase != Fase.EN_JUEGO
+                || ataque == null
+                || eleccionPendiente != null
+                || !sigueParticipando(jugador)
+                || identificadorCarta == null
+                || identificadorAtaque == null
+                || !ataque.identificador().equals(identificadorAtaque)
+                || combate.vencioRespuesta()) {
+            return null;
+        }
+
+        // No comprobamos el dueño del turno: cualquiera puede intervenir,
+        // incluido el objetivo o quien lanzó la bola.
+        return manosPorJugador.getOrDefault(jugador, List.of()).stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorCarta)
+                        && carta.tipo() == TipoCarta.APAGON_NAVIDENO)
+                .findFirst()
+                .orElse(null);
+    }
+
+    public synchronized boolean puedeUsarGuerraDeNieve(
+            String jugador, String identificadorCarta) {
+
+        return buscarGuerraDeNieveUtilizable(
+                jugador, identificadorCarta) != null;
+    }
+
+    public synchronized boolean usarGuerraDeNieve(
+            String jugador, String identificadorCarta) {
+
+        Carta accion = buscarGuerraDeNieveUtilizable(
+                jugador, identificadorCarta);
+
+        if (accion == null) {
+            return false;
+        }
+
+        EfectoCarta efecto = efectosPorTipo.get(accion.tipo());
+
+        if (efecto == null) {
+            return false;
+        }
+
+        // Solo consumimos la carta de Guerra de nieve.
+        // Las bolas del recorrido no salen de ninguna mano.
+        manosPorJugador.get(jugador).remove(accion);
+        mazo.descartar(accion);
+
+        // El efecto prepara el orden y comienza el recorrido.
+        efecto.aplicar(contextoEfectos, jugador, null);
+
+        // No modificamos el contador de lanzamientos normales
+        // ni el segundo lanzamiento habilitado por Doble entrega.
+        return true;
+    }
+
+    private Carta buscarGuerraDeNieveUtilizable(
+            String jugador, String identificadorCarta) {
+
+        // Solo durante el turno propio, con tiempo disponible
+        // y sin ataques, elecciones o recorridos pendientes.
+        if (fase != Fase.EN_JUEGO
+                || hayAccionPendiente()
+                || !sigueParticipando(jugador)
+                || !jugador.equals(getJugadorDeTurno())
+                || identificadorCarta == null
+                || System.nanoTime() - vencimientoDelTurno >= 0) {
+            return null;
+        }
+
+        // Debe quedar al menos otro participante activo.
+        if (getOtrosParticipantesEnOrden(jugador).isEmpty()) {
+            return null;
+        }
+
+        // Comprobamos el ejemplar exacto en la mano del jugador.
+        return manosPorJugador.getOrDefault(jugador, List.of()).stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorCarta)
+                        && carta.tipo() == TipoCarta.GUERRA_DE_NIEVE)
+                .findFirst()
+                .orElse(null);
+    }
+
+    public synchronized boolean puedeUsarAmigoInvisible(
+            String jugador, String identificadorCarta) {
+
+        return buscarAmigoInvisibleUtilizable(
+                jugador, identificadorCarta) != null;
+    }
+
+    public synchronized boolean usarAmigoInvisible(
+            String jugador, String identificadorCarta) {
+
+        Carta accion = buscarAmigoInvisibleUtilizable(
+                jugador, identificadorCarta);
+
+        if (accion == null) {
+            return false;
+        }
+
+        EfectoCarta efecto = efectosPorTipo.get(accion.tipo());
+
+        if (efecto == null) {
+            return false;
+        }
+
+        // La acción se descarta antes de reservar las dos opciones.
+        manosPorJugador.get(jugador).remove(accion);
+        mazo.descartar(accion);
+
+        efecto.aplicar(contextoEfectos, jugador, null);
+
+        return true;
+    }
+
+    private Carta buscarAmigoInvisibleUtilizable(
+            String jugador, String identificadorCarta) {
+
+        if (fase != Fase.EN_JUEGO
+                || hayAccionPendiente()
+                || !sigueParticipando(jugador)
+                || !jugador.equals(getJugadorDeTurno())
+                || identificadorCarta == null
+                || System.nanoTime() - vencimientoDelTurno >= 0) {
+            return null;
+        }
+
+        // Debe existir al menos una carta que podamos obtener.
+        //
+        // Al descartar la acción, esta quedará arriba del descarte.
+        // Las cartas que ya estaban allí podrán reciclarse.
+        if (mazo.getCantidadCartas() == 0
+                && mazo.getCantidadDescarte() == 0) {
+            return null;
+        }
+
+        return manosPorJugador.getOrDefault(jugador, List.of()).stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorCarta)
+                        && carta.tipo() == TipoCarta.AMIGO_INVISIBLE)
+                .findFirst()
+                .orElse(null);
+    }
+
+    public synchronized boolean puedeUsarCartaAlPoloNorte(
+            String jugador, String identificadorCarta) {
+
+        // Permite habilitar la carta en la interfaz.
+        return buscarCartaAlPoloNorteUtilizable(
+                jugador, identificadorCarta) != null;
+    }
+
+    public synchronized boolean usarCartaAlPoloNorte(
+            String jugador, String identificadorCarta) {
+
+        Carta accion = buscarCartaAlPoloNorteUtilizable(
+                jugador, identificadorCarta);
+
+        if (accion == null) {
+            return false;
+        }
+
+        EfectoCarta efecto = efectosPorTipo.get(accion.tipo());
+
+        if (efecto == null) {
+            return false;
+        }
+
+        // La acción se juega primero y no forma parte de los aportes.
+        manosPorJugador.get(jugador).remove(accion);
+        mazo.descartar(accion);
+
+        // El efecto recoge todos los aportes antes de repartir.
+        efecto.aplicar(contextoEfectos, jugador, null);
+
+        // No modifica equipos ni permisos de lanzamiento.
+        return true;
+    }
+
+    private Carta buscarCartaAlPoloNorteUtilizable(
+            String jugador, String identificadorCarta) {
+
+        // Solo durante el turno propio, sin ataques pendientes
+        // y antes de que termine el tiempo disponible.
+        if (fase != Fase.EN_JUEGO
+                || hayAccionPendiente()
+                || !sigueParticipando(jugador)
+                || !jugador.equals(getJugadorDeTurno())
+                || identificadorCarta == null
+                || System.nanoTime() - vencimientoDelTurno >= 0) {
+            return null;
+        }
+
+        // Puede jugarse aunque sea la única carta del jugador.
+        // En ese caso no aportará ni recibirá, pero los demás sí
+        // participarán cuando tengan cartas.
+        return manosPorJugador.getOrDefault(jugador, List.of()).stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorCarta)
+                        && carta.tipo() == TipoCarta.CARTA_AL_POLO_NORTE)
+                .findFirst()
+                .orElse(null);
+    }
+
+    public synchronized boolean puedeUsarTeGuardeUnPlato(
+            String jugador,
+            String identificadorAccion,
+            String identificadorComida,
+            String objetivo) {
+
+        // Permite informar al frontend las combinaciones disponibles.
+        return buscarCartasParaCompartirComida(
+                jugador,
+                identificadorAccion,
+                identificadorComida,
+                objetivo) != null;
+    }
+
+    public synchronized boolean usarTeGuardeUnPlato(
+            String jugador,
+            String identificadorAccion,
+            String identificadorComida,
+            String objetivo) {
+
+        CartasParaCompartirComida seleccion =
+                buscarCartasParaCompartirComida(
+                        jugador,
+                        identificadorAccion,
+                        identificadorComida,
+                        objetivo);
+
+        if (seleccion == null) {
+            return false;
+        }
+
+        EfectoCarta efecto = efectosPorTipo.get(
+                seleccion.accion().tipo());
+
+        if (efecto == null) {
+            return false;
+        }
+
+        // Toda la combinación fue validada antes de consumir las cartas.
+        List<Carta> mano = manosPorJugador.get(jugador);
+
+        mano.remove(seleccion.accion());
+        mazo.descartar(seleccion.accion());
+
+        mano.remove(seleccion.comida());
+        mazo.descartar(seleccion.comida());
+
+        // El efecto aplica la curación al objetivo elegido.
+        efecto.aplicar(contextoEfectos, jugador, objetivo);
+
+        return true;
+    }
+
+    private CartasParaCompartirComida buscarCartasParaCompartirComida(
+            String jugador,
+            String identificadorAccion,
+            String identificadorComida,
+            String objetivo) {
+
+        // Solo durante el turno propio, sin ataques pendientes
+        // y antes de que venza el tiempo.
+        if (fase != Fase.EN_JUEGO
+                || hayAccionPendiente()
+                || !sigueParticipando(jugador)
+                || !jugador.equals(getJugadorDeTurno())
+                || identificadorAccion == null
+                || identificadorComida == null
+                || identificadorAccion.equals(identificadorComida)
+                || System.nanoTime() - vencimientoDelTurno >= 0) {
+            return null;
+        }
+
+        // Debe ayudar a otro participante con vidas faltantes.
+        // puedeRecuperarVidas también excluye eliminados y abandonados.
+        if (jugador.equals(objetivo)
+                || !puedeRecuperarVidas(objetivo)) {
+            return null;
+        }
+
+        List<Carta> mano = manosPorJugador.getOrDefault(
+                jugador, List.of());
+
+        // Ambos ejemplares deben pertenecer a la misma mano.
+        Carta accion = mano.stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorAccion)
+                        && carta.tipo() == TipoCarta.TE_GUARDE_UN_PLATO)
+                .findFirst()
+                .orElse(null);
+
+        Carta comida = mano.stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorComida)
+                        && carta.tipo().getCategoria() == CategoriaCarta.COMIDA
+                        && !esComidaGrupal(carta.tipo()))
+                .findFirst()
+                .orElse(null);
+
+        if (accion == null || comida == null) {
+            return null;
+        }
+
+        return new CartasParaCompartirComida(accion, comida);
+    }
+
+    public synchronized boolean puedeUsarCarbon(
+            String jugador,
+            String identificadorCarta,
+            String objetivo) {
+
+        // Informa al frontend qué objetivos puede habilitar.
+        return buscarCarbonUtilizable(
+                jugador, identificadorCarta, objetivo) != null;
+    }
+
+    public synchronized boolean usarCarbon(
+            String jugador,
+            String identificadorCarta,
+            String objetivo) {
+
+        Carta carbon = buscarCarbonUtilizable(
+                jugador, identificadorCarta, objetivo);
+
+        if (carbon == null) {
+            return false;
+        }
+
+        EfectoCarta efecto = efectosPorTipo.get(carbon.tipo());
+
+        if (efecto == null) {
+            return false;
+        }
+
+        // Consumimos Carbón únicamente después de validar toda la jugada.
+        manosPorJugador.get(jugador).remove(carbon);
+        mazo.descartar(carbon);
+
+        efecto.aplicar(contextoEfectos, jugador, objetivo);
+
+        // No modifica el permiso para lanzar Bolas de nieve.
+        return true;
+    }
+
+    private Carta buscarCarbonUtilizable(
+            String jugador,
+            String identificadorCarta,
+            String objetivo) {
+
+        // Solo durante el turno propio, sin ataques pendientes
+        // y antes de que venza el tiempo disponible.
+        if (fase != Fase.EN_JUEGO
+                || hayAccionPendiente()
+                || !sigueParticipando(jugador)
+                || !jugador.equals(getJugadorDeTurno())
+                || identificadorCarta == null
+                || System.nanoTime() - vencimientoDelTurno >= 0) {
+            return null;
+        }
+
+        // El objetivo debe ser otro participante activo con cartas.
+        // Si no tiene ninguna, rechazamos sin consumir Carbón.
+        if (!sigueParticipando(objetivo)
+                || jugador.equals(objetivo)
+                || manosPorJugador.getOrDefault(
+                        objetivo, List.of()).isEmpty()) {
+            return null;
+        }
+
+        // Comprobamos que el ejemplar exacto pertenezca al jugador.
+        return manosPorJugador.getOrDefault(jugador, List.of()).stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorCarta)
+                        && carta.tipo() == TipoCarta.CARBON)
+                .findFirst()
+                .orElse(null);
+    }
+
+    public synchronized boolean puedeUsarIntercambioDeRegalos(
+            String jugador,
+            String identificadorCarta,
+            String objetivo) {
+
+        // Permite informar al frontend los objetivos disponibles.
+        return buscarIntercambioDeRegalosUtilizable(
+                jugador, identificadorCarta, objetivo) != null;
+    }
+
+    public synchronized boolean usarIntercambioDeRegalos(
+            String jugador,
+            String identificadorCarta,
+            String objetivo) {
+
+        Carta intercambio = buscarIntercambioDeRegalosUtilizable(
+                jugador, identificadorCarta, objetivo);
+
+        if (intercambio == null) {
+            return false;
+        }
+
+        EfectoCarta efecto = efectosPorTipo.get(intercambio.tipo());
+
+        if (efecto == null) {
+            return false;
+        }
+
+        // Primero descartamos la carta utilizada.
+        // Por eso no se entrega al objetivo durante el intercambio.
+        manosPorJugador.get(jugador).remove(intercambio);
+        mazo.descartar(intercambio);
+
+        efecto.aplicar(contextoEfectos, jugador, objetivo);
+
+        return true;
+    }
+
+    private Carta buscarIntercambioDeRegalosUtilizable(
+            String jugador,
+            String identificadorCarta,
+            String objetivo) {
+
+        // Validamos todo antes de consumir la carta.
+        if (fase != Fase.EN_JUEGO
+                || hayAccionPendiente()
+                || !sigueParticipando(jugador)
+                || !jugador.equals(getJugadorDeTurno())
+                || identificadorCarta == null
+                || System.nanoTime() - vencimientoDelTurno >= 0) {
+            return null;
+        }
+
+        // El objetivo debe ser otro participante activo.
+        if (!sigueParticipando(objetivo)
+                || jugador.equals(objetivo)
+                || !manosPorJugador.containsKey(jugador)
+                || !manosPorJugador.containsKey(objetivo)) {
+            return null;
+        }
+
+        // No exigimos una cantidad mínima de cartas:
+        // las manos vacías también pueden intercambiarse.
+        return manosPorJugador.get(jugador).stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorCarta)
+                        && carta.tipo() == TipoCarta.INTERCAMBIO_DE_REGALOS)
+                .findFirst()
+                .orElse(null);
+    }
+
+    public synchronized boolean puedeUsarRegaloEquivocado(
+            String jugador, String identificadorCarta) {
+
+        // Informa al frontend si puede habilitar esta carta.
+        return buscarRegaloEquivocadoUtilizable(
+                jugador, identificadorCarta) != null;
+    }
+
+    public synchronized boolean usarRegaloEquivocado(
+            String jugador, String identificadorCarta) {
+
+        // Validamos otra vez al recibir la solicitud real.
+        Carta regalo = buscarRegaloEquivocadoUtilizable(
+                jugador, identificadorCarta);
+
+        if (regalo == null) {
+            return false;
+        }
+
+        EfectoCarta efecto = efectosPorTipo.get(regalo.tipo());
+
+        if (efecto == null) {
+            return false;
+        }
+
+        // Primero jugamos y descartamos Regalo equivocado.
+        // Su efecto contará únicamente las cartas restantes.
+        manosPorJugador.get(jugador).remove(regalo);
+        mazo.descartar(regalo);
+
+        efecto.aplicar(contextoEfectos, jugador, null);
+
+        // No modifica el equipo ni el permiso de lanzar bolas.
+        return true;
+    }
+
+    private Carta buscarRegaloEquivocadoUtilizable(
+            String jugador, String identificadorCarta) {
+
+        // Solo durante el turno propio, sin ataques pendientes
+        // y antes de que termine el tiempo disponible.
+        if (fase != Fase.EN_JUEGO
+                || hayAccionPendiente()
+                || !sigueParticipando(jugador)
+                || !jugador.equals(getJugadorDeTurno())
+                || identificadorCarta == null
+                || System.nanoTime() - vencimientoDelTurno >= 0) {
+            return null;
+        }
+
+        List<Carta> mano = manosPorJugador.getOrDefault(
+                jugador, List.of());
+
+        // Debe tener Regalo equivocado y al menos otra carta.
+        // Rechazamos antes de consumir o descartar cualquier ejemplar.
+        if (mano.size() < 2) {
+            return null;
+        }
+
+        // No basta con indicar el tipo: el ejemplar exacto
+        // tiene que pertenecer a la mano del jugador.
+        return mano.stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorCarta)
+                        && carta.tipo() == TipoCarta.REGALO_EQUIVOCADO)
                 .findFirst()
                 .orElse(null);
     }
@@ -1006,7 +1951,7 @@ public class Partida {
         // Solo se puede comer durante el turno propio,
         // mientras siga participando y no haya un ataque pendiente.
         if (fase != Fase.EN_JUEGO
-                || combate.hayAtaquePendiente()
+                || hayAccionPendiente()
                 || !sigueParticipando(jugador)
                 || !jugador.equals(getJugadorDeTurno())
                 || identificadorCarta == null
@@ -1073,7 +2018,7 @@ public class Partida {
         // Solo puede lanzar el jugador de turno, mientras no haya
         // otro ataque pendiente y conserve su permiso para lanzar.
         if (fase != Fase.EN_JUEGO
-                || combate.getAtaquePendiente() != null
+                || hayAccionPendiente()
                 || !tienePermisoDeLanzamiento(atacante)
                 || !sigueParticipando(atacante)
                 || !atacante.equals(getJugadorDeTurno())) {
@@ -1323,6 +2268,145 @@ public class Partida {
         }
     }
 
+    private void iniciarRecorridoPendiente(
+            RecorridoPendiente recorrido,
+            EfectoRecorrido efecto) {
+
+        Objects.requireNonNull(recorrido);
+        Objects.requireNonNull(efecto);
+
+        if (fase != Fase.EN_JUEGO
+                || hayAccionPendiente()
+                || recorridoPendiente != null
+                || !sigueParticipando(recorrido.iniciador())) {
+            throw new IllegalStateException(
+                    "No se puede iniciar el recorrido");
+        }
+
+        if (efecto.pausaTurno()) {
+            pausarRelojDeTurno();
+        }
+
+        recorridoPendiente = recorrido;
+        efectoRecorrido = efecto;
+
+        continuarRecorridoPendiente();
+    }
+
+    private void continuarRecorridoPendiente() {
+        while (recorridoPendiente != null) {
+            // No avanzamos mientras el paso actual espera una respuesta.
+            if (combate.hayAtaquePendiente() || eleccionPendiente != null) {
+                return;
+            }
+
+            // Comprobamos el resultado antes de iniciar otro paso.
+            evaluarResultado();
+
+            String iniciador = recorridoPendiente.iniciador();
+
+            if (jugadoresEliminados.contains(iniciador)) {
+                finalizarRecorridoPendiente(
+                        EfectoRecorrido.MotivoFinalizacion.INICIADOR_ELIMINADO);
+                return;
+            }
+
+            if (jugadoresQueAbandonaron.contains(iniciador)) {
+                finalizarRecorridoPendiente(
+                        EfectoRecorrido.MotivoFinalizacion.INICIADOR_ABANDONO);
+                return;
+            }
+
+            if (fase != Fase.EN_JUEGO) {
+                finalizarRecorridoPendiente(
+                        EfectoRecorrido.MotivoFinalizacion.PARTIDA_TERMINADA);
+                return;
+            }
+
+            if (!recorridoPendiente.hayParticipantesPendientes()) {
+                finalizarRecorridoPendiente(
+                        EfectoRecorrido.MotivoFinalizacion.COMPLETADO);
+                return;
+            }
+
+            String participante =
+                    recorridoPendiente.getSiguienteParticipante();
+
+            // Guardamos el siguiente paso antes de ejecutar el actual.
+            // Si queda esperando, después retomaremos desde esa posición.
+            recorridoPendiente = recorridoPendiente.avanzar();
+
+            EfectoRecorrido.ResultadoPaso resultado =
+                    efectoRecorrido.ejecutarPaso(
+                            contextoEfectos,
+                            iniciador,
+                            participante);
+
+            if (resultado
+                    == EfectoRecorrido.ResultadoPaso.ESPERANDO_RESPUESTA) {
+                return;
+            }
+        }
+    }
+
+    private void finalizarRecorridoPendiente(
+            EfectoRecorrido.MotivoFinalizacion motivo) {
+
+        if (recorridoPendiente == null) {
+            return;
+        }
+
+        RecorridoPendiente terminado = recorridoPendiente;
+        EfectoRecorrido efecto = efectoRecorrido;
+
+        // Retiramos primero el recorrido para evitar procesarlo dos veces.
+        recorridoPendiente = null;
+        efectoRecorrido = null;
+
+        // Una interrupción también libera la respuesta del paso actual.
+        combate.cerrarAtaque();
+        cancelarEleccionPendiente();
+
+        if (efecto.pausaTurno()) {
+            if (fase == Fase.EN_JUEGO) {
+                vencimientoDelTurno =
+                        System.nanoTime() + tiempoDeTurnoPausado;
+            }
+
+            tiempoDeTurnoPausado = 0;
+        }
+
+        // El mensaje específico pertenece al efecto que inició el recorrido.
+        efecto.finalizar(
+                contextoEfectos,
+                terminado.iniciador(),
+                motivo);
+    }
+
+    private void cancelarAtaqueSinContinuar() {
+        if (!combate.hayAtaquePendiente()) {
+            return;
+        }
+
+        // No usamos cerrarAtaquePendiente:
+        // ese método podría iniciar el siguiente ataque del recorrido.
+        combate.cerrarAtaque();
+
+        // Si hay un recorrido, su finalización administra el reloj.
+        // El efecto que cancela decide también si lo interrumpe.
+        if (recorridoPendiente == null) {
+            if (fase == Fase.EN_JUEGO) {
+                vencimientoDelTurno =
+                        System.nanoTime() + tiempoDeTurnoPausado;
+            }
+
+            tiempoDeTurnoPausado = 0;
+        }
+
+        // No contamos esto como un bloqueo ni habilitamos Doble entrega.
+        // El mensaje de la cancelación lo registra el efecto que la provocó.
+    }
+
     private void pausarRelojDeTurno() {
         // Guardamos lo que quedaba, sin regalar otro minuto.
         tiempoDeTurnoPausado = Math.max(
@@ -1342,8 +2426,15 @@ public class Partida {
 
         combate.cerrarAtaque();
 
+        if (recorridoPendiente != null) {
+            // El paso terminó: continuamos la guerra o la interrumpimos.
+            // No reanudamos todavía el reloj ni consultamos Doble entrega.
+            continuarRecorridoPendiente();
+            return;
+        }
+
+        // Resolución normal de una bola lanzada desde la mano.
         if (fase == Fase.EN_JUEGO) {
-            // Recuperamos únicamente el tiempo que quedaba del turno.
             vencimientoDelTurno =
                     System.nanoTime() + tiempoDeTurnoPausado;
 
@@ -1362,10 +2453,7 @@ public class Partida {
                                 resultadoBola,
                                 bolasLanzadasEnTurno)) {
 
-                    // Partida administra el permiso del turno.
                     segundaBolaHabilitada = true;
-
-                    // El efecto ejecuta su activación y registra su mensaje.
                     efecto.activar(contextoEfectos, jugadorDeTurno);
                 }
             }
@@ -1378,7 +2466,7 @@ public class Partida {
         // Este permiso dibuja los controles.
         // lanzarBolaDeNieve vuelve a validar la solicitud real.
         return fase == Fase.EN_JUEGO
-                && !combate.hayAtaquePendiente()
+                && !hayAccionPendiente()
                 && sigueParticipando(identificador)
                 && identificador.equals(getJugadorDeTurno())
                 && tienePermisoDeLanzamiento(identificador)
@@ -1389,6 +2477,165 @@ public class Partida {
                                 carta.tipo() == TipoCarta.BOLA_DE_NIEVE);
     }
 
+        public synchronized boolean seleccionarCartasDeEleccion(
+            String jugador,
+            String identificadorEleccion,
+            List<String> identificadoresCartas) {
+
+        EleccionPendiente eleccion = buscarEleccionRespondible(
+                jugador, identificadorEleccion);
+
+        if (eleccion == null) {
+            return false;
+        }
+
+        EfectoEleccionPendiente efecto =
+                efectosDeEleccion.get(eleccion.tipo());
+
+        // El efecto valida cantidad, opciones y etapa correspondiente.
+        return efecto != null
+                && efecto.seleccionarCartas(
+                        contextoEfectos,
+                        eleccion,
+                        identificadoresCartas);
+    }
+
+    public synchronized boolean seleccionarDestinatarioDeEleccion(
+            String jugador,
+            String identificadorEleccion,
+            String destinatario) {
+
+        EleccionPendiente eleccion = buscarEleccionRespondible(
+                jugador, identificadorEleccion);
+
+        if (eleccion == null) {
+            return false;
+        }
+
+        EfectoEleccionPendiente efecto =
+                efectosDeEleccion.get(eleccion.tipo());
+
+        // El efecto comprueba quién puede recibir y realiza la entrega.
+        return efecto != null
+                && efecto.seleccionarDestinatario(
+                        contextoEfectos,
+                        eleccion,
+                        destinatario);
+    }
+
+    private EleccionPendiente buscarEleccionRespondible(
+            String jugador,
+            String identificadorEleccion) {
+
+        // Rechazamos respuestas ajenas, atrasadas o fuera de tiempo.
+        if (fase != Fase.EN_JUEGO
+                || eleccionPendiente == null
+                || !sigueParticipando(jugador)
+                || !eleccionPendiente.jugadorActual().equals(jugador)
+                || !eleccionPendiente.identificador()
+                        .equals(identificadorEleccion)
+                || System.nanoTime() - vencimientoDelTurno >= 0) {
+            return null;
+        }
+
+        return eleccionPendiente;
+    }
+
+    private void cancelarEleccionPendiente() {
+        if (eleccionPendiente == null) {
+            return;
+        }
+
+        EleccionPendiente cancelada = eleccionPendiente;
+
+        // Liberamos primero el estado para no procesarlo otra vez.
+        eleccionPendiente = null;
+
+        // Ninguna carta reservada puede quedar sin destino.
+        for (Carta carta : cancelada.cartasReservadas()) {
+            mazo.descartar(carta);
+        }
+
+        // Es un evento general, sin revelar las cartas reservadas.
+        registrarEvento(
+                null,
+                "Se cancela la elección pendiente y sus cartas "
+                        + "reservadas pasan al descarte.",
+                null);
+    }
+
+    private void cancelarEleccionPendienteDe(String jugador) {
+        if (eleccionPendiente != null
+                && (eleccionPendiente.iniciador().equals(jugador)
+                    || eleccionPendiente.jugadorActual().equals(jugador))) {
+
+            cancelarEleccionPendiente();
+        }
+    }
+
+    private void resolverEleccionPorTiempo() {
+        if (eleccionPendiente == null) {
+            return;
+        }
+
+        EfectoEleccionPendiente efecto =
+                efectosDeEleccion.get(eleccionPendiente.tipo());
+
+        if (efecto == null) {
+            throw new IllegalStateException(
+                    "La elección no tiene un comportamiento registrado");
+        }
+
+        // Amigo invisible conserva la elección realizada y sortea
+        // únicamente las decisiones que todavía falten.
+        efecto.resolverPorTiempo(contextoEfectos, eleccionPendiente);
+    }
+
+    public synchronized boolean hayEleccionPendiente() {
+        // Consultar su existencia no revela las cartas reservadas.
+        return eleccionPendiente != null;
+    }
+
+    public synchronized List<String> getDestinatariosDeEleccion(
+            String jugador) {
+
+        EleccionPendiente eleccion = getEleccionPendienteDe(jugador);
+
+        if (fase != Fase.EN_JUEGO
+                || eleccion == null
+                || eleccion.etapa()
+                        != EleccionPendiente.Etapa.ELEGIR_DESTINATARIO) {
+            return List.of();
+        }
+
+        EfectoEleccionPendiente efecto =
+                efectosDeEleccion.get(eleccion.tipo());
+
+        return efecto == null
+                ? List.of()
+                : List.copyOf(efecto.getDestinatariosDisponibles(
+                        contextoEfectos, eleccion));
+    }
+
+    public synchronized EleccionPendiente getEleccionPendienteDe(
+            String jugador) {
+
+        // Solo quien debe responder ahora puede consultar las opciones.
+        if (eleccionPendiente == null
+                || !eleccionPendiente.jugadorActual().equals(jugador)) {
+            return null;
+        }
+
+        // El estado y sus listas son inmutables.
+        return eleccionPendiente;
+    }
+
+    private boolean hayAccionPendiente() {
+        // Ninguna jugada normal puede interrumpir estas resoluciones.
+        return combate.hayAtaquePendiente()
+                || eleccionPendiente != null
+                || recorridoPendiente != null;
+    }
 
     public synchronized AtaquePendiente getAtaquePendiente() {
         // Consultamos el ataque administrado por Combate.
@@ -1410,13 +2657,19 @@ public class Partida {
         vencimientoDelTurno = System.nanoTime() + DURACION_TURNO_NANOS;
     }
 
+    public synchronized boolean estaTurnoPausado() {
+        return combate.hayAtaquePendiente()
+                || (recorridoPendiente != null
+                    && efectoRecorrido.pausaTurno());
+    }
+
     public synchronized int getSegundosRestantesDelTurno() {
         if (fase != Fase.EN_JUEGO) {
             return 0;
         }
 
-        // Mientras se responde, el reloj del turno muestra el tiempo pausado.
-        long restantes = combate.getAtaquePendiente() != null
+        // La guerra conserva el tiempo durante todo el recorrido.
+        long restantes = estaTurnoPausado()
                 ? tiempoDeTurnoPausado
                 : vencimientoDelTurno - System.nanoTime();
 
@@ -1431,8 +2684,12 @@ public class Partida {
     }
 
     public synchronized boolean finalizarTurnoSiVencio() {
-        // No finalizamos el turno mientras hay una respuesta pendiente.
-        if (fase != Fase.EN_JUEGO || combate.getAtaquePendiente() != null) {
+        // Los ataques pausan el turno; las elecciones no.
+        // No usamos hayAccionPendiente aquí: impediría resolver
+        // una elección cuyo tiempo acaba de vencer.
+        // Una elección normal mantiene el reloj corriendo.
+        // Los ataques y los recorridos que lo solicitan lo pausan.
+        if (fase != Fase.EN_JUEGO || estaTurnoPausado()) {
             return false;
         }
 
@@ -1440,20 +2697,31 @@ public class Partida {
             return false;
         }
 
+        // Si ya corresponde terminar, se cancelan las reservas
+        // antes de intentar elegir destinatarios.
+        if (evaluarResultado() != ResultadoPartida.EN_CURSO) {
+            return true;
+        }
+
+        // Primero completamos el efecto pendiente:
+        // conserva las decisiones tomadas y sortea las que falten.
+        resolverEleccionPorTiempo();
+
         String identificador = ordenDeTurnos.get(posicionDeTurno);
 
-        // Sumamos únicamente cuando vence un turno propio.
+        // Después procesamos el vencimiento normal del turno.
         int perdidos = turnosPerdidos.getOrDefault(identificador, 0) + 1;
         turnosPerdidos.put(identificador, perdidos);
-        registrarEvento(identificador,"pierde su turno por tiempo. Vencimientos consecutivos: " + perdidos + ".",null);
 
+        registrarEvento(
+                identificador,
+                "pierde su turno por tiempo. Vencimientos consecutivos: "
+                        + perdidos + ".",
+                null);
 
         if (perdidos >= 2) {
-            // La inactividad utiliza la misma eliminación que usará el daño.
             eliminarJugador(identificador);
         } else {
-            // Si venció su tiempo, no esperamos una selección:
-            // descartamos el exceso al azar antes de avanzar.
             descartarExcesoAlAzar(identificador);
         }
 
@@ -1531,26 +2799,31 @@ public class Partida {
     }
 
     public synchronized ResultadoPartida evaluarResultado() {
-        // Una vez decidido, el resultado queda guardado.
+        // Una vez decidido, el resultado no vuelve a calcularse.
         if (resultado != ResultadoPartida.EN_CURSO) {
             return resultado;
         }
 
-        // Los desconectados conservan su lugar. Excluimos a quienes abandonaron.
+        // Los desconectados conservan su participación.
+        // Excluimos abandonados y eliminados.
         List<Rol> rolesParticipantes = roles.entrySet().stream()
-                // Solo los participantes que siguen en juego determinan el resultado.
-                .filter(entrada ->!jugadoresQueAbandonaron.contains(entrada.getKey())&& !jugadoresEliminados.contains(entrada.getKey()))
+                .filter(entrada ->
+                        !jugadoresQueAbandonaron.contains(entrada.getKey())
+                        && !jugadoresEliminados.contains(entrada.getKey()))
                 .map(Map.Entry::getValue)
                 .toList();
 
         if (rolesParticipantes.isEmpty()) {
             resultado = ResultadoPartida.SIN_PARTICIPANTES;
+
         } else if (rolesParticipantes.size() == 1
                 && rolesParticipantes.get(0) == Rol.KRAMPUS) {
-            // Esta victoria tiene prioridad sobre la ausencia de Papá Noel.
+            // Tiene prioridad sobre la ausencia de Papá Noel.
             resultado = ResultadoPartida.VICTORIA_KRAMPUS;
+
         } else if (!rolesParticipantes.contains(Rol.PAPA_NOEL)) {
             resultado = ResultadoPartida.VICTORIA_LADRONES;
+
         } else if (!rolesParticipantes.contains(Rol.KRAMPUS)
                 && !rolesParticipantes.contains(Rol.LADRON)) {
             resultado = ResultadoPartida.VICTORIA_PAPA_NOEL;
@@ -1558,6 +2831,9 @@ public class Partida {
 
         if (resultado != ResultadoPartida.EN_CURSO) {
             fase = Fase.TERMINADA;
+
+            // Las reservas se descartan al finalizar la partida.
+            cancelarEleccionPendiente();
         }
 
         return resultado;
@@ -1577,6 +2853,8 @@ public class Partida {
 
         // Conservamos el rol y la habilidad para recuperar su información
         // y determinar si comparte la victoria al terminar la partida.
+        cancelarEleccionPendienteDe(identificador);
+
         vidasPorJugador.put(identificador, 0);
         descartarManoDe(identificador);
 

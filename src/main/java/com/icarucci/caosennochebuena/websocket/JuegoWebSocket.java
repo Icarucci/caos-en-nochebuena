@@ -26,6 +26,9 @@ import com.icarucci.caosennochebuena.modelo.Rol;
 import com.icarucci.caosennochebuena.servicio.RegistroSalas;
 import com.icarucci.caosennochebuena.modelo.AtaquePendiente;
 import com.icarucci.caosennochebuena.modelo.MensajeSala;
+import com.icarucci.caosennochebuena.modelo.TipoCarta;
+import com.icarucci.caosennochebuena.modelo.CategoriaCarta;
+import com.icarucci.caosennochebuena.modelo.EleccionPendiente;
 
 
 
@@ -294,6 +297,283 @@ public class JuegoWebSocket extends TextWebSocketHandler {
             Partida partida = registroSalas.partidaDe(codigoSala);
             String identificador = buscarIdentificador(origen);
 
+            if (texto.startsWith("usar-apagon-navideno:")) {
+                // Dos líneas: carta propia y ataque que se quiere cancelar.
+                String[] datos = texto
+                        .substring("usar-apagon-navideno:".length())
+                        .split("\n", -1);
+
+                if (datos.length != 2) {
+                    enviarEstadoPreparacion(identificador, jugador);
+                    return;
+                }
+
+                // El servidor conoce al autor para validar y consumir la carta,
+                // pero no lo incorpora a los eventos públicos de Apagón.
+                if (partida.usarApagonNavideno(
+                        identificador,
+                        datos[0],
+                        datos[1])) {
+
+                    // Actualizamos a todos después de cancelar y cambiar turno.
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    // Una solicitud atrasada o inválida no consume la carta.
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
+            if (texto.startsWith("usar-guerra-de-nieve:")) {
+                String identificadorCarta = texto.substring(
+                        "usar-guerra-de-nieve:".length());
+
+                // La identidad proviene de la conexión.
+                // Partida valida la carta y comienza el recorrido.
+                if (partida.usarGuerraDeNieve(
+                        identificador, identificadorCarta)) {
+
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
+            if (texto.startsWith("usar-amigo-invisible:")) {
+                String identificadorCarta = texto.substring(
+                        "usar-amigo-invisible:".length());
+
+                if (partida.usarAmigoInvisible(
+                        identificador, identificadorCarta)) {
+
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
+            if (texto.startsWith("elegir-cartas-eleccion:")) {
+                // Dos líneas: elección vigente y cartas elegidas.
+                // Varias cartas se separarían por comas.
+                String[] datos = texto
+                        .substring("elegir-cartas-eleccion:".length())
+                        .split("\n", -1);
+
+                if (datos.length != 2) {
+                    enviarEstadoPreparacion(identificador, jugador);
+                    return;
+                }
+
+                List<String> seleccion = datos[1].isEmpty()
+                        ? List.of()
+                        : List.of(datos[1].split(",", -1));
+
+                // La identidad proviene de la conexión.
+                // Partida comprueba dueño, identificador y plazo;
+                // el efecto comprueba las opciones y la cantidad.
+                if (partida.seleccionarCartasDeEleccion(
+                        identificador, datos[0], seleccion)) {
+
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
+            if (texto.startsWith("elegir-destinatario-eleccion:")) {
+                // Dos líneas: elección vigente y nombre del destinatario.
+                String[] datos = texto
+                        .substring("elegir-destinatario-eleccion:".length())
+                        .split("\n", -1);
+
+                if (datos.length != 2) {
+                    enviarEstadoPreparacion(identificador, jugador);
+                    return;
+                }
+
+                // No enviamos ni aceptamos identificadores de acceso ajenos
+                // como forma de seleccionar jugadores desde la interfaz.
+                String destinatario = jugadores.entrySet().stream()
+                        .filter(entrada ->
+                                codigoSala.equals(
+                                        entrada.getValue().codigoSala())
+                                && datos[1].equals(
+                                        entrada.getValue().nombre()))
+                        .map(Map.Entry::getKey)
+                        .findFirst()
+                        .orElse(null);
+
+                if (destinatario != null
+                        && partida.seleccionarDestinatarioDeEleccion(
+                                identificador,
+                                datos[0],
+                                destinatario)) {
+
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
+            if (texto.startsWith("usar-carta-al-polo-norte:")) {
+                String identificadorCarta = texto.substring(
+                        "usar-carta-al-polo-norte:".length());
+
+                // La identidad proviene de la conexión.
+                // Partida comprueba turno, plazo y propiedad de la carta.
+                if (partida.usarCartaAlPoloNorte(
+                        identificador, identificadorCarta)) {
+
+                    // Cada participante recupera su mano privada actualizada.
+                    // También se actualizan cantidades, mazo y actividad.
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
+            if (texto.startsWith("usar-te-guarde-un-plato:")) {
+                // Tres líneas: acción propia, comida propia y objetivo.
+                String[] datos = texto
+                        .substring("usar-te-guarde-un-plato:".length())
+                        .split("\n", -1);
+
+                if (datos.length != 3) {
+                    enviarEstadoPreparacion(identificador, jugador);
+                    return;
+                }
+
+                // Resolvemos el objetivo únicamente dentro de esta sala.
+                String objetivo = jugadores.entrySet().stream()
+                        .filter(entrada ->
+                                codigoSala.equals(
+                                        entrada.getValue().codigoSala())
+                                && datos[2].equals(
+                                        entrada.getValue().nombre()))
+                        .map(Map.Entry::getKey)
+                        .findFirst()
+                        .orElse(null);
+
+                if (objetivo != null
+                        && partida.usarTeGuardeUnPlato(
+                                identificador,
+                                datos[0],
+                                datos[1],
+                                objetivo)) {
+
+                    // Actualizamos mano, descarte, vidas y actividad.
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    // Una combinación inválida no consume ninguna carta.
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
+            if (texto.startsWith("usar-carbon:")) {
+                // Dos líneas: carta propia y nombre del objetivo.
+                String[] datos = texto.substring("usar-carbon:".length())
+                        .split("\n", -1);
+
+                if (datos.length != 2) {
+                    enviarEstadoPreparacion(identificador, jugador);
+                    return;
+                }
+
+                // Buscamos al objetivo únicamente dentro de esta sala.
+                String objetivo = jugadores.entrySet().stream()
+                        .filter(entrada ->
+                                codigoSala.equals(
+                                        entrada.getValue().codigoSala())
+                                && datos[1].equals(
+                                        entrada.getValue().nombre()))
+                        .map(Map.Entry::getKey)
+                        .findFirst()
+                        .orElse(null);
+
+                // Partida comprueba turno, carta propia y mano del objetivo.
+                if (objetivo != null
+                        && partida.usarCarbon(
+                                identificador, datos[0], objetivo)) {
+
+                    // Actualizamos manos, cantidades, descarte y actividad.
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
+            if (texto.startsWith("usar-intercambio-de-regalos:")) {
+                // Dos líneas: identificador de la carta y nombre del objetivo.
+                String[] datos = texto
+                        .substring("usar-intercambio-de-regalos:".length())
+                        .split("\n", -1);
+
+                if (datos.length != 2) {
+                    enviarEstadoPreparacion(identificador, jugador);
+                    return;
+                }
+
+                // Resolvemos el objetivo dentro de la misma sala.
+                // Su identificador de reconexión permanece privado.
+                String objetivo = jugadores.entrySet().stream()
+                        .filter(entrada ->
+                                codigoSala.equals(
+                                        entrada.getValue().codigoSala())
+                                && datos[1].equals(
+                                        entrada.getValue().nombre()))
+                        .map(Map.Entry::getKey)
+                        .findFirst()
+                        .orElse(null);
+
+                if (objetivo != null
+                        && partida.usarIntercambioDeRegalos(
+                                identificador, datos[0], objetivo)) {
+
+                    // Cada participante recibe únicamente su mano actual.
+                    // También actualizamos cantidades y actividad pública.
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
+            if (texto.startsWith("usar-regalo-equivocado:")) {
+                String identificadorCarta = texto.substring(
+                        "usar-regalo-equivocado:".length());
+
+                // La identidad se obtiene de la conexión.
+                // Partida valida turno, plazo, propiedad y cantidad de cartas.
+                if (partida.usarRegaloEquivocado(
+                        identificador, identificadorCarta)) {
+
+                    // Publicamos los eventos y actualizamos mano,
+                    // cantidades, mazo y descarte.
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    // Una solicitud rechazada recupera el estado real.
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
             if (texto.startsWith("usar-carta-contra-equipo:")) {
                 // Recibimos dos líneas: carta propia y nombre del objetivo.
                 String[] datos = texto
@@ -522,11 +802,14 @@ public class JuegoWebSocket extends TextWebSocketHandler {
             return;
         }
 
-        boolean pausado = partida.getAtaquePendiente() != null;
+        boolean pausado = partida.estaTurnoPausado();
 
-        // Mientras se responde, nadie puede finalizar el turno.
+        // No permitimos terminar voluntariamente con un ataque
+        // o una elección pendiente.
         boolean puedeFinalizar =
-                identificador.equals(identificadorDeTurno) && !pausado;
+                identificador.equals(identificadorDeTurno)
+                && !pausado
+                && !partida.hayEleccionPendiente();
 
         // Conservamos las primeras cuatro líneas del mensaje anterior
         // y agregamos el permiso de ataque y el estado de pausa.
@@ -640,12 +923,232 @@ public class JuegoWebSocket extends TextWebSocketHandler {
                         + String.join("\n", accionesDisponibles));
     }
 
+    private void enviarPlatosDisponibles(
+            String identificador, Jugador jugador, Partida partida) {
+
+        List<String> combinaciones = new ArrayList<>();
+        var mano = partida.getManoDe(identificador);
+
+        for (var accion : mano) {
+            if (accion.tipo() != TipoCarta.TE_GUARDE_UN_PLATO) {
+                continue;
+            }
+
+            for (var comida : mano) {
+                if (comida.tipo().getCategoria() != CategoriaCarta.COMIDA) {
+                    continue;
+                }
+
+                for (var entrada : jugadores.entrySet()) {
+                    Jugador posibleObjetivo = entrada.getValue();
+
+                    if (!jugador.codigoSala().equals(
+                            posibleObjetivo.codigoSala())) {
+                        continue;
+                    }
+
+                    // Partida decide si la comida es individual
+                    // y si el objetivo puede recuperar vidas.
+                    if (partida.puedeUsarTeGuardeUnPlato(
+                            identificador,
+                            accion.identificador(),
+                            comida.identificador(),
+                            entrada.getKey())) {
+
+                        // Cada combinación ocupa tres líneas.
+                        combinaciones.add(accion.identificador());
+                        combinaciones.add(comida.identificador());
+                        combinaciones.add(posibleObjetivo.nombre());
+                    }
+                }
+            }
+        }
+
+        // Solo contiene cartas propias y nombres públicos.
+        // Una lista vacía permite retirar permisos anteriores.
+        enviar(
+                jugador,
+                "platos-disponibles:" + String.join("\n", combinaciones));
+    }
+
+    private void enviarEstadoAcciones(
+            String identificador, Jugador jugador, Partida partida) {
+
+        // Solo enviamos identificadores de cartas propias utilizables.
+        // Una lista vacía también permite retirar permisos anteriores.
+        String regalosDisponibles = partida.getManoDe(identificador).stream()
+                .filter(carta ->
+                        partida.puedeUsarRegaloEquivocado(
+                                identificador, carta.identificador()))
+                .map(carta -> carta.identificador())
+                .collect(java.util.stream.Collectors.joining("\n"));
+
+        enviar(jugador,"regalos-equivocados-disponibles:" + regalosDisponibles);
+
+        // Cada combinación ocupa dos líneas:
+        // carta propia y nombre de un objetivo permitido.
+        List<String> intercambiosDisponibles = new ArrayList<>();
+
+        for (var carta : partida.getManoDe(identificador)) {
+            for (var entrada : jugadores.entrySet()) {
+                Jugador posibleObjetivo = entrada.getValue();
+
+                if (!jugador.codigoSala().equals(
+                        posibleObjetivo.codigoSala())) {
+                    continue;
+                }
+
+                if (partida.puedeUsarIntercambioDeRegalos(
+                        identificador,
+                        carta.identificador(),
+                        entrada.getKey())) {
+
+                    intercambiosDisponibles.add(carta.identificador());
+                    intercambiosDisponibles.add(posibleObjetivo.nombre());
+                }
+            }
+        }
+
+        // Incluso vacía, la lista permite retirar permisos anteriores.
+        enviar(jugador,"intercambios-disponibles:"+ String.join("\n", intercambiosDisponibles));
+
+        // Cada combinación contiene una carta propia y un objetivo válido.
+        List<String> carbonesDisponibles = new ArrayList<>();
+
+        for (var carta : partida.getManoDe(identificador)) {
+            for (var entrada : jugadores.entrySet()) {
+                Jugador posibleObjetivo = entrada.getValue();
+
+                if (!jugador.codigoSala().equals(
+                        posibleObjetivo.codigoSala())) {
+                    continue;
+                }
+
+                if (partida.puedeUsarCarbon(
+                        identificador,
+                        carta.identificador(),
+                        entrada.getKey())) {
+
+                    carbonesDisponibles.add(carta.identificador());
+                    carbonesDisponibles.add(posibleObjetivo.nombre());
+                }
+            }
+        }
+
+        // Una lista vacía retira los permisos anteriores de la interfaz.
+        enviar(jugador,"carbones-disponibles:"+ String.join("\n", carbonesDisponibles));
+        // Conservamos separado el armado de combinaciones de esta carta.
+        enviarPlatosDisponibles(identificador, jugador, partida);
+        // Solo enviamos identificadores de cartas propias utilizables.
+        String cartasPoloDisponibles = partida.getManoDe(identificador).stream()
+                .filter(carta ->
+                        partida.puedeUsarCartaAlPoloNorte(
+                                identificador, carta.identificador()))
+                .map(carta -> carta.identificador())
+                .collect(java.util.stream.Collectors.joining("\n"));
+
+        enviar(jugador,"cartas-polo-disponibles:" + cartasPoloDisponibles);
+
+        String amigosDisponibles = partida.getManoDe(identificador).stream()
+                .filter(carta ->
+                        partida.puedeUsarAmigoInvisible(
+                                identificador, carta.identificador()))
+                .map(carta -> carta.identificador())
+                .collect(java.util.stream.Collectors.joining("\n"));
+
+        enviar(
+                jugador,
+                "amigos-invisibles-disponibles:" + amigosDisponibles);
+        
+        String guerrasDisponibles = partida.getManoDe(identificador).stream()
+                .filter(carta ->
+                        partida.puedeUsarGuerraDeNieve(
+                                identificador, carta.identificador()))
+                .map(carta -> carta.identificador())
+                .collect(java.util.stream.Collectors.joining("\n"));
+
+        // La lista vacía también retira permisos de la interfaz.
+        enviar(
+                jugador,
+                "guerras-disponibles:" + guerrasDisponibles);
+
+        // Estos permisos pueden existir aunque no sea el turno del jugador.
+        // Solo contienen identificadores de sus propias cartas.
+        String apagonesDisponibles = partida.getManoDe(identificador).stream()
+                .filter(carta ->
+                        partida.puedeUsarApagonNavideno(
+                                identificador, carta.identificador()))
+                .map(carta -> carta.identificador())
+                .collect(java.util.stream.Collectors.joining("\n"));
+
+        enviar(
+                jugador,
+                "apagones-disponibles:" + apagonesDisponibles);
+    }
+
+    private void enviarEstadoEleccion(
+            String identificador, Jugador jugador, Partida partida) {
+
+        // Solo informa la existencia de una elección, sin sus opciones.
+        enviar(
+                jugador,
+                "eleccion-en-curso:" + partida.hayEleccionPendiente());
+
+        // Esta consulta solo entrega el estado a quien debe responder.
+        EleccionPendiente eleccion =
+                partida.getEleccionPendienteDe(identificador);
+
+        if (eleccion == null) {
+            // También permite cerrar una elección ya resuelta en la interfaz.
+            enviar(jugador, "eleccion:ninguna");
+            return;
+        }
+
+        List<String> datos = new ArrayList<>();
+
+        // Cabecera de cinco líneas.
+        datos.add(eleccion.identificador());
+        datos.add(eleccion.tipo().name());
+        datos.add(eleccion.etapa().name());
+        datos.add(String.join(",", eleccion.identificadoresSeleccionados()));
+        datos.add(Integer.toString(eleccion.cartasReservadas().size()));
+
+        // Cada opción ocupa cuatro líneas, como las cartas de la mano.
+        for (var carta : eleccion.cartasReservadas()) {
+            datos.add(carta.identificador());
+            datos.add(carta.tipo().name());
+            datos.add(carta.tipo().getNombre());
+            datos.add(carta.tipo().getCategoria().name());
+        }
+
+        // Las líneas restantes contienen nombres de destinatarios válidos.
+        // No enviamos sus identificadores de acceso.
+        for (String destinatario
+                : partida.getDestinatariosDeEleccion(identificador)) {
+
+            Jugador candidato = jugadores.get(destinatario);
+
+            if (candidato != null
+                    && jugador.codigoSala().equals(candidato.codigoSala())) {
+                datos.add(candidato.nombre());
+            }
+        }
+
+        enviar(jugador, "eleccion:" + String.join("\n", datos));
+    }
+
     private void enviarEstadoCombate(String identificador, Jugador jugador) {
         Partida partida = registroSalas.partidaDe(jugador.codigoSala());
 
         if (partida == null) {
             return;
         }
+
+        // Recupera la elección al reconectar y actualiza sus etapas.
+        enviarEstadoEleccion(identificador, jugador, partida);
+
+        // Recuperamos los permisos al reconectar y cuando cambia el estado.
+        enviarEstadoAcciones(identificador, jugador, partida);
 
         // Se recupera al reconectar y se actualiza junto al combate.
         enviarEstadoEquipamiento(identificador, jugador, partida);

@@ -1,6 +1,9 @@
 package com.icarucci.caosennochebuena.modelo.efecto;
 
 import java.util.List;
+import com.icarucci.caosennochebuena.modelo.Carta;
+import com.icarucci.caosennochebuena.modelo.EleccionPendiente;
+import com.icarucci.caosennochebuena.modelo.RecorridoPendiente;
 
 // Define las operaciones que un efecto puede solicitar a la partida.
 // No expone mapas de jugadores, manos ni otros datos modificables.
@@ -53,4 +56,55 @@ public interface ContextoEfectoCarta {
     // Transfiere a la mano del jugador una comida aleatoria del objetivo.
     // Devuelve false si no existe ninguna disponible.
     boolean robarRecuperacionAlAzar(String jugador, String objetivo);
+
+    // Consulta la cantidad de cartas sin exponer el contenido de la mano.
+    int getCantidadCartasDe(String jugador);
+
+    // Intercambia las manos completas sin modificar equipos ni otros datos.
+    boolean intercambiarManos(String jugador, String objetivo);
+
+    // Descarta una carta aleatoria de la mano del objetivo.
+    // Devuelve false si no tiene cartas disponibles.
+    boolean descartarCartaAlAzar(String objetivo);
+
+    // Retira una carta aleatoria de la mano sin descartarla.
+    // Devuelve null si el jugador no puede aportar.
+    Carta retirarCartaAleatoriaDeMano(String jugador);
+
+    // Incorpora las cartas aportadas al mazo principal y mezcla todo.
+    void incorporarCartasAlMazoYMezclar(List<Carta> aportadas);
+
+    // Retira cartas del mazo sin incorporarlas todavía a una mano.
+    List<Carta> reservarCartasDelMazo(int cantidad);
+
+    // Guarda una elección nueva con sus cartas reservadas.
+    void abrirEleccion(EleccionPendiente eleccion);
+
+    // Incorpora a la mano una carta previamente reservada o retirada.
+    void entregarCarta(String jugador, Carta carta);
+
+    // Reemplaza el paso actual, comprobando su identificador.
+    void actualizarEleccion(String identificadorActual,EleccionPendiente actualizada);
+
+    // Libera el estado después de resolver sus cartas reservadas.
+    void cerrarEleccion(String identificadorActual);
+
+    // Devuelve a los otros participantes activos en orden de turnos,
+    // comenzando por el siguiente al jugador indicado.
+    List<String> getOtrosParticipantesEnOrden(String jugador);
+
+    // Inicia un recorrido con el comportamiento que ejecutará sus pasos.
+    void iniciarRecorrido(RecorridoPendiente recorrido,EfectoRecorrido efecto);
+
+    // Detiene el recorrido completo, sin ejecutar los pasos restantes.
+    void interrumpirRecorrido();
+
+    // Cancela la bola actual sin avanzar un recorrido
+    // ni activar beneficios por bloqueo.
+    void cancelarAtaque();
+
+    // Finaliza el turno actual descartando al azar el exceso de cartas.
+    // Antes deben haberse resuelto o cancelado las acciones pendientes.
+    void finalizarTurnoConDescarteAleatorio();
+    
 }

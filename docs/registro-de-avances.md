@@ -336,3 +336,115 @@ están pendientes de implementar.
 - Se verificó manualmente el funcionamiento.
 - El mensaje de activación se registra desde EfectoDobleEntrega,
   separado de la coordinación del turno en Partida.
+
+  ### Regalo equivocado — 28/11/2026
+
+- Renueva toda la mano restante después de jugar la carta,
+  reemplazando la regla anterior de hasta tres cartas.
+- Primero se descarta Regalo equivocado, después las demás cartas
+  y finalmente se roba del mazo la misma cantidad que estas últimas.
+- No puede jugarse si es la única carta de la mano.
+- Solo se permite durante el turno propio, sin ataques pendientes.
+- No modifica el equipo ni el permiso de lanzar bolas.
+- Reutiliza las operaciones de descarte y robo mediante
+  EfectoRegaloEquivocado.
+- Se verificó manualmente el descarte de cinco cartas y el robo de cinco,
+  conservando el equipo activo.
+
+  ### Intercambio de regalos — 28/11/2026
+
+- Intercambia las manos completas entre quien juega la carta y otro
+  participante, reemplazando la regla anterior de una carta aleatoria.
+- La carta utilizada se descarta antes del intercambio.
+- Permite intercambiar manos vacías y jugarla como única carta.
+- No modifica equipos, vidas, roles, habilidades ni permisos de ataque.
+- Solo puede utilizarse durante el turno propio, sin ataques pendientes.
+- Cada jugador recibe en privado su nueva mano; la actividad pública
+  no revela las cartas intercambiadas.
+- Se verificó manualmente el funcionamiento.
+
+### Carbón — 28/11/2026
+
+- Permite elegir a otro participante con cartas para que descarte
+  una al azar, seleccionada por el servidor.
+- Carbón también se descarta después de utilizarse.
+- Solo puede jugarse durante el turno propio, sin ataques pendientes.
+- Si el objetivo no tiene cartas, se rechaza sin consumir Carbón.
+- No modifica equipos ni el permiso de lanzar bolas.
+- Se verificaron manualmente el consumo, el descarte del objetivo
+  y la conservación de los equipos.
+
+  ### ¡Te guardé un plato! — 28/11/2026
+
+- Permite gastar la acción junto con una comida individual para que
+  otro participante recupere una vida, sin superar el máximo de su rol.
+- Ambas cartas se validan antes de consumirlas y pasan al descarte.
+- Asado y Lechón no pueden utilizarse como comida acompañante.
+- Solo puede jugarse durante el turno propio, sin ataques pendientes.
+- No modifica equipos ni el permiso de lanzar bolas.
+- Se verificó manualmente el consumo de ambas cartas, la recuperación
+  de una vida del objetivo y la conservación del equipo.
+
+  ### Carta al Polo Norte — 29/11/2026
+
+- Reemplaza el efecto anterior de mirar tres cartas y elegir una.
+- Después de descartar la acción, cada participante activo con cartas
+  aporta un ejemplar aleatorio de su mano.
+- Primero se retiran todos los aportes, después se mezclan con el mazo
+  completo y finalmente cada aportante recibe una carta.
+- Quienes tienen la mano vacía no aportan ni reciben.
+- Los equipos permanecen colocados y las cartas aportadas no se revelan
+  en la actividad pública.
+- Se reutilizó la retirada aleatoria de cartas, también utilizada por Carbón.
+- Se verificaron manualmente los aportes, la devolución y la exclusión
+  de un participante con la mano vacía.
+
+  ### Amigo invisible y elecciones pendientes — 29/11/2026
+
+- Se creó EleccionPendiente para conservar cartas reservadas,
+  selecciones, etapas y el orden de quienes deben responder.
+- Amigo invisible reserva dos cartas del mazo: primero se elige
+  cuál conservar y después a quién regalar la restante.
+- Las opciones se envían únicamente al jugador que debe elegir.
+- La reconexión recupera el progreso sin repetir el robo.
+- Mientras se elige, se bloquean otras jugadas y el cierre voluntario
+  del turno; el reloj continúa corriendo.
+- Al vencer, se sortea la carta propia si no fue elegida y se sortea
+  al destinatario entre los otros participantes activos.
+- Una elección previa se conserva durante la resolución automática.
+- Después se procesa el vencimiento normal del turno.
+- Al abandonar o finalizar la partida, se liberan las reservas
+  enviándolas al descarte.
+- Se verificaron manualmente la entrega, la reconexión y los dos
+  casos de resolución automática por tiempo.
+
+  ### Guerra de nieve y recorridos — 29/11/2026
+
+- Se creó RecorridoPendiente para conservar el orden y el progreso,
+  y EfectoRecorrido para definir el comportamiento de cada paso.
+- Guerra de nieve genera una bola contra cada otro participante activo,
+  siguiendo el orden de turnos desde el siguiente al iniciador.
+- Cada ataque y sus devoluciones terminan antes de comenzar el siguiente.
+- No consume cartas de Bola de nieve ni modifica los permisos de
+  lanzamiento normal o Doble entrega.
+- El reloj del turno permanece pausado durante toda la guerra.
+- Cada ataque o devolución conserva su propio plazo de respuesta.
+- Se detiene si el iniciador abandona, queda eliminado o termina la partida.
+- Los participantes que abandonaron o fueron eliminados se omiten.
+- Se verificaron manualmente el recorrido, las respuestas y las
+  interrupciones.
+
+  ### Apagón navideño — 29/11/2026
+
+- Cualquier participante activo puede utilizarlo durante una bola pendiente,
+  aunque no sea su turno, incluido quien lanzó el ataque.
+- Cancela la bola sin aplicar daño y termina el turno actual.
+- Durante Guerra de nieve también interrumpe los ataques restantes.
+- Los daños y efectos ya resueltos se conservan.
+- La carta se descarta sin reemplazo y el registro no identifica al autor.
+  Las cantidades de cartas permanecen públicas y permiten deducciones.
+- El exceso de cartas del dueño del turno se descarta al azar.
+- No activa Doble entrega ni interrumpe elecciones de Amigo invisible.
+- Se valida el identificador del ataque para rechazar solicitudes atrasadas
+  sin consumir la carta.
+- Se verificó manualmente el funcionamiento.

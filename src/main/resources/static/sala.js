@@ -42,8 +42,28 @@ let comidasDisponibles = new Set();
 let equiposDisponibles = new Set();
 // Información pública: nombre del jugador y nombre de su equipo activo.
 let equiposPorNombre = new Map();
+// Identificadores de nuestras cartas Regalo equivocado utilizables.
+let regalosEquivocadosDisponibles = new Set();
+// Relaciona cada carta de Intercambio con sus objetivos permitidos.
+let intercambiosDisponibles = new Map();
+// Relaciona cada Carbón propio con sus objetivos permitidos.
+let carbonesDisponibles = new Map();
+// Acción → comida propia → objetivos permitidos por el servidor.
+let platosDisponibles = new Map();
 // Relaciona cada carta propia con los objetivos permitidos por Java.
 let accionesEquipoDisponibles = new Map();
+// Cartas propias que el servidor permite jugar.
+let amigosInvisiblesDisponibles = new Set();
+// Solo contiene la elección privada que nos envió el servidor.
+let eleccionActual = null;
+let firmaEleccionMostrada = "";
+// Cartas propias de Guerra de nieve que podemos utilizar.
+let guerrasDisponibles = new Set();
+// Apagones propios que el servidor permite utilizar en el ataque actual.
+let apagonesDisponibles = new Set();
+
+
+let cartasPoloDisponibles = new Set();
 let vidasPorNombre = new Map();
 let ataqueActual = null;
 let permisoParaAtacar = false;
@@ -88,6 +108,11 @@ function borrarAccesosDeSala(codigo) {
 
 function mostrarResultadoPartida(resultado, gano) {
   partidaFinalizada = true;
+  // Cerramos la elección antes de abrir el cartel de resultado.
+  limpiarEleccionEnPantalla();
+  amigosInvisiblesDisponibles.clear();
+  regalosEquivocadosDisponibles.clear();
+  actualizarControlesAcciones();
   equiposDisponibles.clear();
   actualizarVistaEquipamiento();
   // Al terminar, ninguna comida debe seguir habilitada.
@@ -308,6 +333,18 @@ function conectar(sesion, accion) {
   // Recordamos el asiento anterior antes de reemplazar al jugador actual.
   const sesionAnterior = jugador;
   jugador = sesion;
+  // El servidor recuperará la elección vigente si estamos reconectando.
+  limpiarEleccionEnPantalla();
+  amigosInvisiblesDisponibles.clear();
+  // No conservamos permisos de una conexión anterior.
+  regalosEquivocadosDisponibles.clear();
+  intercambiosDisponibles.clear();
+  carbonesDisponibles.clear();
+  platosDisponibles.clear();
+  cartasPoloDisponibles.clear();
+  guerrasDisponibles.clear();
+  apagonesDisponibles.clear();
+  actualizarControlesAcciones();
   // No conservamos permisos de una conexión anterior.
   comidasDisponibles.clear();
   actualizarControlesComida();
@@ -437,7 +474,8 @@ function conectar(sesion, accion) {
           sinDefensaPropia: sinDefensaPropia === "true"
         };
       }
-
+      // Recalculamos Apagón al comenzar, cambiar o cerrar una bola.
+      actualizarControlesAcciones();
       actualizarControlesCombate();
       return;
     }
@@ -509,6 +547,143 @@ function conectar(sesion, accion) {
       return;
     }
 
+    if (mensaje.startsWith("regalos-equivocados-disponibles:")) {
+      const texto = mensaje.slice(
+        "regalos-equivocados-disponibles:".length
+      );
+
+      regalosEquivocadosDisponibles = new Set(
+        texto === "" ? [] : texto.split("\n")
+      );
+
+      actualizarControlesAcciones();
+      return;
+    }
+
+    if (mensaje.startsWith("intercambios-disponibles:")) {
+      const texto = mensaje.slice("intercambios-disponibles:".length);
+      const campos = texto === "" ? [] : texto.split("\n");
+
+      intercambiosDisponibles = new Map();
+
+      // Cada grupo contiene una carta propia y un objetivo válido.
+      for (let indice = 0; indice + 1 < campos.length; indice += 2) {
+        const carta = campos[indice];
+        const objetivo = campos[indice + 1];
+
+        if (!intercambiosDisponibles.has(carta)) {
+          intercambiosDisponibles.set(carta, []);
+        }
+
+        intercambiosDisponibles.get(carta).push(objetivo);
+      }
+
+      actualizarControlesAcciones();
+      return;
+    }
+
+    if (mensaje.startsWith("carbones-disponibles:")) {
+      const texto = mensaje.slice("carbones-disponibles:".length);
+      const campos = texto === "" ? [] : texto.split("\n");
+
+      carbonesDisponibles = new Map();
+
+      for (let indice = 0; indice + 1 < campos.length; indice += 2) {
+        const carta = campos[indice];
+        const objetivo = campos[indice + 1];
+
+        if (!carbonesDisponibles.has(carta)) {
+          carbonesDisponibles.set(carta, []);
+        }
+
+        carbonesDisponibles.get(carta).push(objetivo);
+      }
+
+      actualizarControlesAcciones();
+      return;
+    }
+
+    if (mensaje.startsWith("platos-disponibles:")) {
+      const texto = mensaje.slice("platos-disponibles:".length);
+      const campos = texto === "" ? [] : texto.split("\n");
+
+      platosDisponibles = new Map();
+
+      // Cada grupo contiene acción, comida y objetivo.
+      for (let indice = 0; indice + 2 < campos.length; indice += 3) {
+        const accion = campos[indice];
+        const comida = campos[indice + 1];
+        const objetivo = campos[indice + 2];
+
+        if (!platosDisponibles.has(accion)) {
+          platosDisponibles.set(accion, new Map());
+        }
+
+        const comidas = platosDisponibles.get(accion);
+
+        if (!comidas.has(comida)) {
+          comidas.set(comida, []);
+        }
+
+        comidas.get(comida).push(objetivo);
+      }
+
+      actualizarControlesAcciones();
+      return;
+    }
+
+    if (mensaje.startsWith("cartas-polo-disponibles:")) {
+      const texto = mensaje.slice("cartas-polo-disponibles:".length);
+
+      cartasPoloDisponibles = new Set(
+        texto === "" ? [] : texto.split("\n")
+      );
+
+      actualizarControlesAcciones();
+      return;
+    }
+
+    if (mensaje.startsWith("amigos-invisibles-disponibles:")) {
+      const texto = mensaje.slice(
+        "amigos-invisibles-disponibles:".length
+      );
+
+      amigosInvisiblesDisponibles = new Set(
+        texto === "" ? [] : texto.split("\n")
+      );
+
+      actualizarControlesAcciones();
+      return;
+    }
+
+    if (mensaje.startsWith("eleccion:")) {
+      // Java solo envía las opciones privadas a quien debe responder.
+      recibirEleccion(mensaje.slice("eleccion:".length));
+      return;
+    }
+
+    if (mensaje.startsWith("guerras-disponibles:")) {
+      const texto = mensaje.slice("guerras-disponibles:".length);
+
+      guerrasDisponibles = new Set(
+        texto === "" ? [] : texto.split("\n")
+      );
+
+      actualizarControlesAcciones();
+      return;
+    }
+
+    if (mensaje.startsWith("apagones-disponibles:")) {
+      const texto = mensaje.slice("apagones-disponibles:".length);
+
+      apagonesDisponibles = new Set(
+        texto === "" ? [] : texto.split("\n")
+      );
+
+      actualizarControlesAcciones();
+      return;
+    }
+
     if (mensaje.startsWith("mano:")) {
       const texto = mensaje.slice("mano:".length);
       const datos = texto === "" ? [] : texto.split("\n");
@@ -530,6 +705,251 @@ function conectar(sesion, accion) {
         // implementemos jugar y descartar cartas.
         elemento.dataset.identificador = identificador;
         elemento.dataset.tipo = tipo;
+
+        if (tipo === "APAGON_NAVIDENO") {
+          const boton = document.createElement("button");
+
+          boton.type = "button";
+          boton.textContent = "Provocar apagón";
+          boton.dataset.apagonNavideno = identificador;
+          boton.disabled = true;
+
+          boton.addEventListener("click", () => {
+            if (boton.disabled || partidaFinalizada || !ataqueActual) {
+              return;
+            }
+
+            // Identificamos la bola visible para que una solicitud
+            // atrasada no cancele otra que haya comenzado después.
+            const identificadorAtaque = ataqueActual.identificador;
+
+            if (enviar(
+              `usar-apagon-navideno:${identificador}\n${identificadorAtaque}`
+            )) {
+              boton.disabled = true;
+            }
+          });
+
+          elemento.append(" ", boton);
+        }        
+
+        if (tipo === "GUERRA_DE_NIEVE") {
+          const boton = document.createElement("button");
+
+          boton.type = "button";
+          boton.textContent = "Iniciar Guerra de nieve";
+          boton.dataset.guerraNieve = identificador;
+          boton.disabled = true;
+
+          boton.addEventListener("click", () => {
+            if (boton.disabled || partidaFinalizada) {
+              return;
+            }
+
+            // El servidor establece el orden y genera cada ataque.
+            // No enviamos cartas de Bola de nieve ni objetivos.
+            if (enviar(`usar-guerra-de-nieve:${identificador}`)) {
+              boton.disabled = true;
+            }
+          });
+
+          elemento.append(" ", boton);
+        }
+
+        if (tipo === "AMIGO_INVISIBLE") {
+          const boton = document.createElement("button");
+
+          boton.type = "button";
+          boton.textContent = "Jugar Amigo invisible";
+          boton.dataset.amigoInvisible = identificador;
+          boton.disabled = true;
+
+          boton.addEventListener("click", () => {
+            if (boton.disabled || partidaFinalizada) {
+              return;
+            }
+
+            if (enviar(`usar-amigo-invisible:${identificador}`)) {
+              boton.disabled = true;
+            }
+          });
+
+          elemento.append(" ", boton);
+        }
+
+        if (tipo === "CARTA_AL_POLO_NORTE") {
+          const boton = document.createElement("button");
+
+          boton.type = "button";
+          boton.textContent = "Enviar al Polo Norte";
+          boton.dataset.poloNorte = identificador;
+          boton.disabled = true;
+
+          boton.addEventListener("click", () => {
+            if (boton.disabled || partidaFinalizada) {
+              return;
+            }
+
+            // Java determina quién aporta, sortea las cartas,
+            // mezcla el mazo y reparte únicamente a los aportantes.
+            if (enviar(`usar-carta-al-polo-norte:${identificador}`)) {
+              boton.disabled = true;
+            }
+          });
+
+          elemento.append(" ", boton);
+        }
+
+        if (tipo === "TE_GUARDE_UN_PLATO") {
+          const selectorComida = document.createElement("select");
+          selectorComida.dataset.comidaPlato = identificador;
+          selectorComida.setAttribute("aria-label", "Comida para compartir");
+          selectorComida.disabled = true;
+
+          const selectorObjetivo = document.createElement("select");
+          selectorObjetivo.dataset.objetivoPlato = identificador;
+          selectorObjetivo.setAttribute("aria-label", "Jugador que recibe la comida");
+          selectorObjetivo.disabled = true;
+
+          const boton = document.createElement("button");
+          boton.type = "button";
+          boton.dataset.compartirPlato = identificador;
+          boton.textContent = "Compartir comida";
+          boton.disabled = true;
+
+          selectorComida.addEventListener(
+            "change",
+            actualizarControlesPlatos
+          );
+
+          selectorObjetivo.addEventListener(
+            "change",
+            actualizarControlesPlatos
+          );
+
+          boton.addEventListener("click", () => {
+            if (boton.disabled || partidaFinalizada) {
+              return;
+            }
+
+            const comida = selectorComida.value;
+            const objetivo = selectorObjetivo.value;
+
+            // Java valida las dos cartas y el objetivo antes de consumirlas.
+            if (comida && objetivo && enviar(
+              `usar-te-guarde-un-plato:${identificador}\n${comida}\n${objetivo}`
+            )) {
+              boton.disabled = true;
+              selectorComida.disabled = true;
+              selectorObjetivo.disabled = true;
+            }
+          });
+
+          elemento.append(
+            " ", selectorComida,
+            " ", selectorObjetivo,
+            " ", boton
+          );
+        }
+
+        if (tipo === "CARBON") {
+          const selector = document.createElement("select");
+          selector.dataset.objetivoCarbon = identificador;
+          selector.setAttribute("aria-label", "Objetivo de Carbón");
+          selector.disabled = true;
+
+          const boton = document.createElement("button");
+          boton.type = "button";
+          boton.dataset.carbon = identificador;
+          boton.textContent = "Usar Carbón";
+          boton.disabled = true;
+
+          selector.addEventListener(
+            "change",
+            actualizarControlesCarbon
+          );
+
+          boton.addEventListener("click", () => {
+            if (boton.disabled || partidaFinalizada) {
+              return;
+            }
+
+            const objetivo = selector.value;
+
+            // El servidor sortea la carta que se descartará.
+            if (objetivo && enviar(
+              `usar-carbon:${identificador}\n${objetivo}`
+            )) {
+              boton.disabled = true;
+              selector.disabled = true;
+            }
+          });
+
+          elemento.append(" ", selector, " ", boton);
+        }
+
+        if (tipo === "INTERCAMBIO_DE_REGALOS") {
+          const selector = document.createElement("select");
+          selector.dataset.objetivoIntercambio = identificador;
+          selector.setAttribute(
+            "aria-label",
+            "Jugador con quien intercambiar la mano"
+          );
+          selector.disabled = true;
+
+          const boton = document.createElement("button");
+          boton.type = "button";
+          boton.dataset.intercambio = identificador;
+          boton.textContent = "Intercambiar manos";
+          boton.disabled = true;
+
+          selector.addEventListener(
+            "change",
+            actualizarControlesIntercambio
+          );
+
+          boton.addEventListener("click", () => {
+            if (boton.disabled || partidaFinalizada) {
+              return;
+            }
+
+            const objetivo = selector.value;
+
+            // Solo enviamos la carta propia y el objetivo.
+            // El servidor obtiene e intercambia las manos reales.
+            if (objetivo && enviar(
+              `usar-intercambio-de-regalos:${identificador}\n${objetivo}`
+            )) {
+              boton.disabled = true;
+              selector.disabled = true;
+            }
+          });
+
+          elemento.append(" ", selector, " ", boton);
+        }
+
+        if (tipo === "REGALO_EQUIVOCADO") {
+          const boton = document.createElement("button");
+
+          boton.type = "button";
+          boton.textContent = "Renovar mano";
+          boton.dataset.regaloEquivocado = identificador;
+          boton.disabled = true;
+
+          boton.addEventListener("click", () => {
+            if (boton.disabled || partidaFinalizada) {
+              return;
+            }
+
+            // No enviamos cantidades ni selecciones desde el navegador.
+            // Java descarta la mano restante y determina el robo.
+            if (enviar(`usar-regalo-equivocado:${identificador}`)) {
+              boton.disabled = true;
+            }
+          });
+
+          elemento.append(" ", boton);
+        }
 
         if (tipo === "GRINCH" || tipo === "EN_TARLIPES") {
           const selector = document.createElement("select");
@@ -650,6 +1070,7 @@ function conectar(sesion, accion) {
       porId("zona-cartas").hidden = false;
       // Los botones recién creados recuperan los permisos del servidor.
       actualizarControlesComida();
+      actualizarControlesAcciones();
       // Habilitamos los botones recién creados según los permisos recibidos.
       actualizarVistaEquipamiento();
       actualizarControlesCombate();
@@ -713,6 +1134,8 @@ function conectar(sesion, accion) {
 
       // El tiempo queda fijo mientras se resuelve el ataque.
       porId("tiempo-turno").textContent = formatearTiempo(segundos);
+      // La elección utiliza el mismo tiempo restante del turno.
+      porId("tiempo-eleccion").textContent = formatearTiempo(segundos);
 
       porId("terminar-turno").disabled =
         puedeFinalizar !== "true"
@@ -890,6 +1313,10 @@ function conectar(sesion, accion) {
     }
 
     socket = null;
+    limpiarEleccionEnPantalla();
+    amigosInvisiblesDisponibles.clear();
+    actualizarControlesAcciones();
+
     // El cierre posterior al resultado no debe ofrecer reconexión
     // ni ocultar el cartel que el jugador todavía está leyendo.
     if (partidaFinalizada) {
@@ -1005,6 +1432,376 @@ function actualizarControlesContraEquipo() {
         || !objetivos.includes(selector.value);
     }
   });
+}
+
+function actualizarControlesAcciones() {
+  document.querySelectorAll(
+    "button[data-regalo-equivocado]"
+  ).forEach((boton) => {
+    // Java vuelve a validar el permiso al recibir la solicitud.
+    boton.disabled = partidaFinalizada
+      || !regalosEquivocadosDisponibles.has(
+        boton.dataset.regaloEquivocado
+      );
+  });
+
+  // También actualiza los selectores recién creados
+  // y deshabilita sus controles al finalizar la partida.
+  document.querySelectorAll(
+    "button[data-polo-norte]"
+  ).forEach((boton) => {
+    boton.disabled = partidaFinalizada
+      || !cartasPoloDisponibles.has(boton.dataset.poloNorte);
+  });
+  document.querySelectorAll(
+    "button[data-amigo-invisible]"
+  ).forEach((boton) => {
+    boton.disabled = partidaFinalizada
+      || !amigosInvisiblesDisponibles.has(
+        boton.dataset.amigoInvisible
+      );
+  });
+  document.querySelectorAll(
+    "button[data-guerra-nieve]"
+  ).forEach((boton) => {
+    boton.disabled = partidaFinalizada
+      || !guerrasDisponibles.has(boton.dataset.guerraNieve);
+  });
+  document.querySelectorAll(
+    "button[data-apagon-navideno]"
+  ).forEach((boton) => {
+    // No exigimos turno propio ni permiso de defensa:
+    // cualquier participante autorizado puede intervenir.
+    boton.disabled = partidaFinalizada
+      || socket?.readyState !== WebSocket.OPEN
+      || !ataqueActual
+      || ataqueActual.segundos <= 0
+      || !apagonesDisponibles.has(boton.dataset.apagonNavideno);
+  });  
+  actualizarControlesIntercambio();
+  actualizarControlesCarbon();
+  actualizarControlesPlatos();
+}
+
+function actualizarControlesIntercambio() {
+  document.querySelectorAll(
+    "select[data-objetivo-intercambio]"
+  ).forEach((selector) => {
+    const carta = selector.dataset.objetivoIntercambio;
+    const objetivos = intercambiosDisponibles.get(carta) ?? [];
+
+    const actuales = [...selector.options]
+      .map((opcion) => opcion.value);
+
+    // Conservamos la selección durante las actualizaciones del reloj.
+    if (JSON.stringify(actuales) !== JSON.stringify(objetivos)) {
+      const seleccionAnterior = selector.value;
+
+      const opciones = objetivos.map((nombre) => {
+        const opcion = document.createElement("option");
+        opcion.value = nombre;
+        opcion.textContent = nombre;
+        return opcion;
+      });
+
+      selector.replaceChildren(...opciones);
+
+      if (objetivos.includes(seleccionAnterior)) {
+        selector.value = seleccionAnterior;
+      }
+    }
+
+    selector.disabled = partidaFinalizada || objetivos.length === 0;
+
+    const boton = selector.closest("li").querySelector(
+      "button[data-intercambio]"
+    );
+
+    if (boton) {
+      boton.disabled = selector.disabled
+        || !objetivos.includes(selector.value);
+    }
+  });
+}
+
+function actualizarControlesCarbon() {
+  document.querySelectorAll(
+    "select[data-objetivo-carbon]"
+  ).forEach((selector) => {
+    const carta = selector.dataset.objetivoCarbon;
+    const objetivos = carbonesDisponibles.get(carta) ?? [];
+
+    const actuales = [...selector.options]
+      .map((opcion) => opcion.value);
+
+    // Conservamos la selección mientras siga siendo válida.
+    if (JSON.stringify(actuales) !== JSON.stringify(objetivos)) {
+      const seleccionAnterior = selector.value;
+
+      const opciones = objetivos.map((nombre) => {
+        const opcion = document.createElement("option");
+        opcion.value = nombre;
+        opcion.textContent = nombre;
+        return opcion;
+      });
+
+      selector.replaceChildren(...opciones);
+
+      if (objetivos.includes(seleccionAnterior)) {
+        selector.value = seleccionAnterior;
+      }
+    }
+
+    selector.disabled = partidaFinalizada || objetivos.length === 0;
+
+    const boton = selector.closest("li").querySelector(
+      "button[data-carbon]"
+    );
+
+    if (boton) {
+      boton.disabled = selector.disabled
+        || !objetivos.includes(selector.value);
+    }
+  });
+}
+
+function actualizarControlesPlatos() {
+  document.querySelectorAll(
+    "button[data-compartir-plato]"
+  ).forEach((boton) => {
+    const accion = boton.dataset.compartirPlato;
+    const elemento = boton.closest("li");
+
+    const selectorComida = elemento.querySelector(
+      "select[data-comida-plato]"
+    );
+    const selectorObjetivo = elemento.querySelector(
+      "select[data-objetivo-plato]"
+    );
+
+    const comidas = platosDisponibles.get(accion) ?? new Map();
+
+    // Los identificadores corresponden a cartas de nuestra propia mano.
+    const opcionesComida = [...comidas.keys()].map((identificador, indice) => {
+      const carta = manoActual.find(
+        (candidata) => candidata.identificador === identificador
+      );
+
+      return [
+        identificador,
+        `${carta?.nombre ?? "Comida"} ${indice + 1}`
+      ];
+    });
+
+    actualizarOpciones(selectorComida, opcionesComida);
+
+    // Los objetivos dependen de la comida seleccionada.
+    const objetivos = comidas.get(selectorComida.value) ?? [];
+
+    actualizarOpciones(
+      selectorObjetivo,
+      objetivos.map((nombre) => [nombre, nombre])
+    );
+
+    selectorComida.disabled =
+      partidaFinalizada || opcionesComida.length === 0;
+
+    selectorObjetivo.disabled =
+      selectorComida.disabled || objetivos.length === 0;
+
+    boton.disabled = selectorObjetivo.disabled
+      || !objetivos.includes(selectorObjetivo.value);
+  });
+}
+
+function limpiarEleccionEnPantalla() {
+  eleccionActual = null;
+  firmaEleccionMostrada = "";
+
+  const dialogo = porId("dialogo-eleccion");
+
+  if (dialogo.open) {
+    dialogo.close();
+  }
+
+  // Quitamos las opciones anteriores del documento.
+  porId("cartas-eleccion").replaceChildren();
+  porId("destinatario-eleccion").replaceChildren();
+  porId("carta-conservada").textContent = "";
+  porId("carta-regalo").textContent = "";
+}
+
+function actualizarVistaEleccion() {
+  if (!eleccionActual || partidaFinalizada) {
+    limpiarEleccionEnPantalla();
+    return;
+  }
+
+  const eleccion = eleccionActual;
+  const dialogo = porId("dialogo-eleccion");
+  const eligiendoCarta = eleccion.etapa === "ELEGIR_CARTA";
+
+  porId("titulo-eleccion").textContent =
+    eleccion.tipo === "AMIGO_INVISIBLE"
+      ? "Amigo invisible"
+      : "Elección pendiente";
+
+  porId("etapa-carta-eleccion").hidden = !eligiendoCarta;
+  porId("etapa-destinatario-eleccion").hidden = eligiendoCarta;
+
+  porId("estado-eleccion").textContent = eligiendoCarta
+    ? "Elegí cuál conservar. Después decidirás a quién regalar la otra."
+    : "Tu carta ya está elegida. Ahora seleccioná al destinatario.";
+
+  porId("tiempo-eleccion").textContent =
+    porId("tiempo-turno").textContent;
+
+  // Evitamos reconstruir los botones en cada actualización del reloj.
+  const firma = JSON.stringify(eleccion);
+
+  if (firma !== firmaEleccionMostrada) {
+    firmaEleccionMostrada = firma;
+    porId("cartas-eleccion").replaceChildren();
+
+    if (eligiendoCarta) {
+      for (const carta of eleccion.cartas) {
+        const boton = document.createElement("button");
+        boton.type = "button";
+        boton.textContent = `Quedarme con ${carta.nombre}`;
+
+        boton.addEventListener("click", () => {
+          // Ignoramos controles pertenecientes a un paso anterior.
+          if (partidaFinalizada
+              || eleccionActual?.identificador !== eleccion.identificador
+              || boton.disabled) {
+            return;
+          }
+
+          if (enviar(
+            `elegir-cartas-eleccion:${eleccion.identificador}\n${carta.identificador}`
+          )) {
+            porId("cartas-eleccion").querySelectorAll("button")
+              .forEach((opcion) => {
+                opcion.disabled = true;
+              });
+
+            porId("estado-eleccion").textContent =
+              "Confirmando la carta elegida…";
+          }
+        });
+
+        porId("cartas-eleccion").append(boton);
+      }
+    }
+  }
+
+  // Una actualización del servidor permite recuperar controles rechazados.
+  porId("cartas-eleccion").querySelectorAll("button")
+    .forEach((boton) => {
+      boton.disabled = !eligiendoCarta;
+    });
+
+  if (!eligiendoCarta) {
+    const conservadas = eleccion.cartas.filter((carta) =>
+      eleccion.seleccionados.includes(carta.identificador)
+    );
+
+    const regalos = eleccion.cartas.filter((carta) =>
+      !eleccion.seleccionados.includes(carta.identificador)
+    );
+
+    porId("carta-conservada").textContent =
+      `Te quedás con: ${conservadas.map((carta) => carta.nombre).join(", ")}.`;
+
+    porId("carta-regalo").textContent =
+      `Regalás: ${regalos.map((carta) => carta.nombre).join(", ")}.`;
+  }
+
+  actualizarOpciones(
+    porId("destinatario-eleccion"),
+    eleccion.destinatarios.map((nombre) => [nombre, nombre])
+  );
+
+  const puedeEntregar =
+    !eligiendoCarta && eleccion.destinatarios.length > 0;
+
+  porId("destinatario-eleccion").disabled = !puedeEntregar;
+  porId("confirmar-destinatario-eleccion").disabled = !puedeEntregar;
+
+  if (!dialogo.open) {
+    dialogo.showModal();
+  }
+}
+
+// Escape no cancela una decisión que sigue pendiente en el servidor.
+porId("dialogo-eleccion").addEventListener("cancel", (evento) => {
+  evento.preventDefault();
+});
+
+porId("confirmar-destinatario-eleccion").addEventListener("click", () => {
+  const eleccion = eleccionActual;
+  const boton = porId("confirmar-destinatario-eleccion");
+  const selector = porId("destinatario-eleccion");
+
+  if (!eleccion
+      || partidaFinalizada
+      || boton.disabled
+      || eleccion.etapa !== "ELEGIR_DESTINATARIO"
+      || !eleccion.destinatarios.includes(selector.value)) {
+    return;
+  }
+
+  if (enviar(
+    `elegir-destinatario-eleccion:${eleccion.identificador}\n${selector.value}`
+  )) {
+    boton.disabled = true;
+    selector.disabled = true;
+    porId("estado-eleccion").textContent = "Entregando el regalo…";
+  }
+});
+
+function recibirEleccion(texto) {
+  if (texto === "ninguna") {
+    limpiarEleccionEnPantalla();
+    return;
+  }
+
+  const campos = texto.split("\n");
+  const cantidad = Number(campos[4]);
+
+  // Cinco líneas de cabecera y cuatro por cada carta reservada.
+  if (campos.length < 5
+      || !Number.isInteger(cantidad)
+      || cantidad < 0
+      || campos.length < 5 + cantidad * 4) {
+    return;
+  }
+
+  const cartas = [];
+  let posicion = 5;
+
+  for (let indice = 0; indice < cantidad; indice++) {
+    cartas.push({
+      identificador: campos[posicion],
+      tipo: campos[posicion + 1],
+      nombre: campos[posicion + 2],
+      categoria: campos[posicion + 3]
+    });
+
+    posicion += 4;
+  }
+
+  eleccionActual = {
+    identificador: campos[0],
+    tipo: campos[1],
+    etapa: campos[2],
+    seleccionados: campos[3] === "" ? [] : campos[3].split(","),
+    cartas,
+    destinatarios: campos.slice(posicion)
+      .filter((nombre) => nombre !== "")
+  };
+
+  actualizarVistaEleccion();
 }
 
 function crearLinea(texto) {
@@ -1369,6 +2166,10 @@ formularioChat.addEventListener("submit", (evento) => {
 });
 
 function salirDeLaVista() {
+  // Solo limpiamos la pantalla: la elección sigue guardada en Java.
+  limpiarEleccionEnPantalla();
+  amigosInvisiblesDisponibles.clear();
+  actualizarControlesAcciones();
   const conexion = socket;
   if (!conexion) {
     return;
