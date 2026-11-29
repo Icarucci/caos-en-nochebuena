@@ -3,6 +3,7 @@ package com.icarucci.caosennochebuena.modelo.efecto;
 import java.util.List;
 import com.icarucci.caosennochebuena.modelo.Carta;
 import com.icarucci.caosennochebuena.modelo.EleccionPendiente;
+import com.icarucci.caosennochebuena.modelo.RecorridoPendiente;
 
 // Define las operaciones que un efecto puede solicitar a la partida.
 // No expone mapas de jugadores, manos ni otros datos modificables.
@@ -83,11 +84,16 @@ public interface ContextoEfectoCarta {
     void entregarCarta(String jugador, Carta carta);
 
     // Reemplaza el paso actual, comprobando su identificador.
-    void actualizarEleccion(
-            String identificadorActual,
-            EleccionPendiente actualizada);
+    void actualizarEleccion(String identificadorActual,EleccionPendiente actualizada);
 
     // Libera el estado después de resolver sus cartas reservadas.
     void cerrarEleccion(String identificadorActual);
+
+    // Devuelve a los otros participantes activos en orden de turnos,
+    // comenzando por el siguiente al jugador indicado.
+    List<String> getOtrosParticipantesEnOrden(String jugador);
+
+    // Inicia un recorrido con el comportamiento que ejecutará sus pasos.
+    void iniciarRecorrido(RecorridoPendiente recorrido,EfectoRecorrido efecto);
     
 }

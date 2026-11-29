@@ -8,15 +8,13 @@ public final class EfectoEsquivar implements EfectoCarta {
             String jugador,
             String objetivo) {
 
-        // La defensa bloquea la bola sin causar daño.
-        // Cerrar el ataque permite continuar el turno que estaba pausado.
-        contexto.cerrarAtaque();
-
-        // Este efecto no necesita un objetivo adicional:
-        // quien usa Esquivar es quien estaba recibiendo el ataque.
+        // Registramos el bloqueo antes de cerrar.
+        // Cerrar puede iniciar inmediatamente el siguiente ataque.
         contexto.registrarEvento(
                 jugador,
                 "usa Esquivar y bloquea la bola.",
                 null);
+
+        contexto.cerrarAtaque();
     }
 }

@@ -38,6 +38,8 @@ import com.icarucci.caosennochebuena.modelo.efecto.EfectoTeGuardeUnPlato;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoCartaAlPoloNorte;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoAmigoInvisible;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoEleccionPendiente;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoRecorrido;
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoGuerraDeNieve;
 
 
 
@@ -87,6 +89,10 @@ public class Partida {
     // Conserva las cartas reservadas y el progreso de una elección.
     // Solo puede existir una elección activa a la vez.
     private EleccionPendiente eleccionPendiente;
+
+    // Estado del recorrido y comportamiento que ejecuta sus pasos.
+    private RecorridoPendiente recorridoPendiente;
+    private EfectoRecorrido efectoRecorrido;
 
     // Tiempo que conservamos del turno mientras se resuelve el ataque.
     private long tiempoDeTurnoPausado;
@@ -365,7 +371,11 @@ public class Partida {
                     // No sobrescribimos otra elección ni un ataque activo.
                     // Esta es una protección interna; la jugada se validará
                     // antes de consumir la carta y reservar opciones.
-                    if (fase != Fase.EN_JUEGO || hayAccionPendiente()) {
+                    // Un recorrido puede generar su propia elección.
+                    // No permitimos sobrescribir un ataque o una elección.
+                    if (fase != Fase.EN_JUEGO
+                            || combate.hayAtaquePendiente()
+                            || eleccionPendiente != null) {
                         throw new IllegalStateException(
                                 "No se puede abrir otra elección");
                     }
@@ -438,6 +448,22 @@ public class Partida {
                     eleccionPendiente = null;
                 }
 
+                @Override
+                public List<String> getOtrosParticipantesEnOrden(
+                        String jugador) {
+
+                    return Partida.this.getOtrosParticipantesEnOrden(jugador);
+                }
+
+                @Override
+                public void iniciarRecorrido(
+                        RecorridoPendiente recorrido,
+                        EfectoRecorrido efecto) {
+
+                    Partida.this.iniciarRecorridoPendiente(
+                            recorrido, efecto);
+                }
+
     };
 
 
@@ -477,6 +503,10 @@ public class Partida {
         }
 
         // Acciones implementadas.
+        efectos.put(
+                TipoCarta.GUERRA_DE_NIEVE,
+                new EfectoGuerraDeNieve());
+
         efectos.put(
                 TipoCarta.AMIGO_INVISIBLE,
                 efectoAmigoInvisible);
@@ -888,6 +918,31 @@ public class Partida {
             && vidasPorJugador.getOrDefault(identificador, 0) > 0;
     }
 
+    private List<String> getOtrosParticipantesEnOrden(String jugador) {
+        int posicion = ordenDeTurnos.indexOf(jugador);
+
+        if (posicion < 0) {
+            return List.of();
+        }
+
+        List<String> participantes = new ArrayList<>();
+
+        // Recorremos desde el siguiente, sin incluir al iniciador.
+        for (int desplazamiento = 1;
+                desplazamiento < ordenDeTurnos.size();
+                desplazamiento++) {
+
+            int indice = (posicion + desplazamiento) % ordenDeTurnos.size();
+            String candidato = ordenDeTurnos.get(indice);
+
+            if (sigueParticipando(candidato)) {
+                participantes.add(candidato);
+            }
+        }
+
+        return List.copyOf(participantes);
+    }
+
     private boolean tieneDefensaDisponible(String identificador) {
         // Por ahora comprobamos las defensas que ya podemos ejecutar.
         // Aquí incorporaremos las habilidades, equipos y otras cartas
@@ -1225,6 +1280,70 @@ public class Partida {
     private record CartasParaCompartirComida(
             Carta accion,
             Carta comida) {
+    }
+
+    public synchronized boolean puedeUsarGuerraDeNieve(
+            String jugador, String identificadorCarta) {
+
+        return buscarGuerraDeNieveUtilizable(
+                jugador, identificadorCarta) != null;
+    }
+
+    public synchronized boolean usarGuerraDeNieve(
+            String jugador, String identificadorCarta) {
+
+        Carta accion = buscarGuerraDeNieveUtilizable(
+                jugador, identificadorCarta);
+
+        if (accion == null) {
+            return false;
+        }
+
+        EfectoCarta efecto = efectosPorTipo.get(accion.tipo());
+
+        if (efecto == null) {
+            return false;
+        }
+
+        // Solo consumimos la carta de Guerra de nieve.
+        // Las bolas del recorrido no salen de ninguna mano.
+        manosPorJugador.get(jugador).remove(accion);
+        mazo.descartar(accion);
+
+        // El efecto prepara el orden y comienza el recorrido.
+        efecto.aplicar(contextoEfectos, jugador, null);
+
+        // No modificamos el contador de lanzamientos normales
+        // ni el segundo lanzamiento habilitado por Doble entrega.
+        return true;
+    }
+
+    private Carta buscarGuerraDeNieveUtilizable(
+            String jugador, String identificadorCarta) {
+
+        // Solo durante el turno propio, con tiempo disponible
+        // y sin ataques, elecciones o recorridos pendientes.
+        if (fase != Fase.EN_JUEGO
+                || hayAccionPendiente()
+                || !sigueParticipando(jugador)
+                || !jugador.equals(getJugadorDeTurno())
+                || identificadorCarta == null
+                || System.nanoTime() - vencimientoDelTurno >= 0) {
+            return null;
+        }
+
+        // Debe quedar al menos otro participante activo.
+        if (getOtrosParticipantesEnOrden(jugador).isEmpty()) {
+            return null;
+        }
+
+        // Comprobamos el ejemplar exacto en la mano del jugador.
+        return manosPorJugador.getOrDefault(jugador, List.of()).stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorCarta)
+                        && carta.tipo() == TipoCarta.GUERRA_DE_NIEVE)
+                .findFirst()
+                .orElse(null);
     }
 
     public synchronized boolean puedeUsarAmigoInvisible(
@@ -2023,6 +2142,121 @@ public class Partida {
         }
     }
 
+    private void iniciarRecorridoPendiente(
+            RecorridoPendiente recorrido,
+            EfectoRecorrido efecto) {
+
+        Objects.requireNonNull(recorrido);
+        Objects.requireNonNull(efecto);
+
+        if (fase != Fase.EN_JUEGO
+                || hayAccionPendiente()
+                || recorridoPendiente != null
+                || !sigueParticipando(recorrido.iniciador())) {
+            throw new IllegalStateException(
+                    "No se puede iniciar el recorrido");
+        }
+
+        if (efecto.pausaTurno()) {
+            pausarRelojDeTurno();
+        }
+
+        recorridoPendiente = recorrido;
+        efectoRecorrido = efecto;
+
+        continuarRecorridoPendiente();
+    }
+
+    private void continuarRecorridoPendiente() {
+        while (recorridoPendiente != null) {
+            // No avanzamos mientras el paso actual espera una respuesta.
+            if (combate.hayAtaquePendiente() || eleccionPendiente != null) {
+                return;
+            }
+
+            // Comprobamos el resultado antes de iniciar otro paso.
+            evaluarResultado();
+
+            String iniciador = recorridoPendiente.iniciador();
+
+            if (jugadoresEliminados.contains(iniciador)) {
+                finalizarRecorridoPendiente(
+                        EfectoRecorrido.MotivoFinalizacion.INICIADOR_ELIMINADO);
+                return;
+            }
+
+            if (jugadoresQueAbandonaron.contains(iniciador)) {
+                finalizarRecorridoPendiente(
+                        EfectoRecorrido.MotivoFinalizacion.INICIADOR_ABANDONO);
+                return;
+            }
+
+            if (fase != Fase.EN_JUEGO) {
+                finalizarRecorridoPendiente(
+                        EfectoRecorrido.MotivoFinalizacion.PARTIDA_TERMINADA);
+                return;
+            }
+
+            if (!recorridoPendiente.hayParticipantesPendientes()) {
+                finalizarRecorridoPendiente(
+                        EfectoRecorrido.MotivoFinalizacion.COMPLETADO);
+                return;
+            }
+
+            String participante =
+                    recorridoPendiente.getSiguienteParticipante();
+
+            // Guardamos el siguiente paso antes de ejecutar el actual.
+            // Si queda esperando, después retomaremos desde esa posición.
+            recorridoPendiente = recorridoPendiente.avanzar();
+
+            EfectoRecorrido.ResultadoPaso resultado =
+                    efectoRecorrido.ejecutarPaso(
+                            contextoEfectos,
+                            iniciador,
+                            participante);
+
+            if (resultado
+                    == EfectoRecorrido.ResultadoPaso.ESPERANDO_RESPUESTA) {
+                return;
+            }
+        }
+    }
+
+    private void finalizarRecorridoPendiente(
+            EfectoRecorrido.MotivoFinalizacion motivo) {
+
+        if (recorridoPendiente == null) {
+            return;
+        }
+
+        RecorridoPendiente terminado = recorridoPendiente;
+        EfectoRecorrido efecto = efectoRecorrido;
+
+        // Retiramos primero el recorrido para evitar procesarlo dos veces.
+        recorridoPendiente = null;
+        efectoRecorrido = null;
+
+        // Una interrupción también libera la respuesta del paso actual.
+        combate.cerrarAtaque();
+        cancelarEleccionPendiente();
+
+        if (efecto.pausaTurno()) {
+            if (fase == Fase.EN_JUEGO) {
+                vencimientoDelTurno =
+                        System.nanoTime() + tiempoDeTurnoPausado;
+            }
+
+            tiempoDeTurnoPausado = 0;
+        }
+
+        // El mensaje específico pertenece al efecto que inició el recorrido.
+        efecto.finalizar(
+                contextoEfectos,
+                terminado.iniciador(),
+                motivo);
+    }
+
     private void pausarRelojDeTurno() {
         // Guardamos lo que quedaba, sin regalar otro minuto.
         tiempoDeTurnoPausado = Math.max(
@@ -2042,8 +2276,15 @@ public class Partida {
 
         combate.cerrarAtaque();
 
+        if (recorridoPendiente != null) {
+            // El paso terminó: continuamos la guerra o la interrumpimos.
+            // No reanudamos todavía el reloj ni consultamos Doble entrega.
+            continuarRecorridoPendiente();
+            return;
+        }
+
+        // Resolución normal de una bola lanzada desde la mano.
         if (fase == Fase.EN_JUEGO) {
-            // Recuperamos únicamente el tiempo que quedaba del turno.
             vencimientoDelTurno =
                     System.nanoTime() + tiempoDeTurnoPausado;
 
@@ -2062,10 +2303,7 @@ public class Partida {
                                 resultadoBola,
                                 bolasLanzadasEnTurno)) {
 
-                    // Partida administra el permiso del turno.
                     segundaBolaHabilitada = true;
-
-                    // El efecto ejecuta su activación y registra su mensaje.
                     efecto.activar(contextoEfectos, jugadorDeTurno);
                 }
             }
@@ -2243,10 +2481,10 @@ public class Partida {
     }
 
     private boolean hayAccionPendiente() {
-        // Las jugadas normales deberán esperar tanto a los ataques
-        // como a las elecciones que todavía no terminaron.
+        // Ninguna jugada normal puede interrumpir estas resoluciones.
         return combate.hayAtaquePendiente()
-                || eleccionPendiente != null;
+                || eleccionPendiente != null
+                || recorridoPendiente != null;
     }
 
     public synchronized AtaquePendiente getAtaquePendiente() {
@@ -2269,13 +2507,19 @@ public class Partida {
         vencimientoDelTurno = System.nanoTime() + DURACION_TURNO_NANOS;
     }
 
+    public synchronized boolean estaTurnoPausado() {
+        return combate.hayAtaquePendiente()
+                || (recorridoPendiente != null
+                    && efectoRecorrido.pausaTurno());
+    }
+
     public synchronized int getSegundosRestantesDelTurno() {
         if (fase != Fase.EN_JUEGO) {
             return 0;
         }
 
-        // Mientras se responde, el reloj del turno muestra el tiempo pausado.
-        long restantes = combate.getAtaquePendiente() != null
+        // La guerra conserva el tiempo durante todo el recorrido.
+        long restantes = estaTurnoPausado()
                 ? tiempoDeTurnoPausado
                 : vencimientoDelTurno - System.nanoTime();
 
@@ -2293,7 +2537,9 @@ public class Partida {
         // Los ataques pausan el turno; las elecciones no.
         // No usamos hayAccionPendiente aquí: impediría resolver
         // una elección cuyo tiempo acaba de vencer.
-        if (fase != Fase.EN_JUEGO || combate.hayAtaquePendiente()) {
+        // Una elección normal mantiene el reloj corriendo.
+        // Los ataques y los recorridos que lo solicitan lo pausan.
+        if (fase != Fase.EN_JUEGO || estaTurnoPausado()) {
             return false;
         }
 

@@ -417,3 +417,19 @@ están pendientes de implementar.
   enviándolas al descarte.
 - Se verificaron manualmente la entrega, la reconexión y los dos
   casos de resolución automática por tiempo.
+
+  ### Guerra de nieve y recorridos — 29/11/2026
+
+- Se creó RecorridoPendiente para conservar el orden y el progreso,
+  y EfectoRecorrido para definir el comportamiento de cada paso.
+- Guerra de nieve genera una bola contra cada otro participante activo,
+  siguiendo el orden de turnos desde el siguiente al iniciador.
+- Cada ataque y sus devoluciones terminan antes de comenzar el siguiente.
+- No consume cartas de Bola de nieve ni modifica los permisos de
+  lanzamiento normal o Doble entrega.
+- El reloj del turno permanece pausado durante toda la guerra.
+- Cada ataque o devolución conserva su propio plazo de respuesta.
+- Se detiene si el iniciador abandona, queda eliminado o termina la partida.
+- Los participantes que abandonaron o fueron eliminados se omiten.
+- Se verificaron manualmente el recorrido, las respuestas y las
+  interrupciones.

@@ -297,6 +297,23 @@ public class JuegoWebSocket extends TextWebSocketHandler {
             Partida partida = registroSalas.partidaDe(codigoSala);
             String identificador = buscarIdentificador(origen);
 
+            if (texto.startsWith("usar-guerra-de-nieve:")) {
+                String identificadorCarta = texto.substring(
+                        "usar-guerra-de-nieve:".length());
+
+                // La identidad proviene de la conexión.
+                // Partida valida la carta y comienza el recorrido.
+                if (partida.usarGuerraDeNieve(
+                        identificador, identificadorCarta)) {
+
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
             if (texto.startsWith("usar-amigo-invisible:")) {
                 String identificadorCarta = texto.substring(
                         "usar-amigo-invisible:".length());
@@ -757,7 +774,7 @@ public class JuegoWebSocket extends TextWebSocketHandler {
             return;
         }
 
-        boolean pausado = partida.getAtaquePendiente() != null;
+        boolean pausado = partida.estaTurnoPausado();
 
         // No permitimos terminar voluntariamente con un ataque
         // o una elección pendiente.
@@ -1014,6 +1031,18 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         enviar(
                 jugador,
                 "amigos-invisibles-disponibles:" + amigosDisponibles);
+        
+        String guerrasDisponibles = partida.getManoDe(identificador).stream()
+                .filter(carta ->
+                        partida.puedeUsarGuerraDeNieve(
+                                identificador, carta.identificador()))
+                .map(carta -> carta.identificador())
+                .collect(java.util.stream.Collectors.joining("\n"));
+
+        // La lista vacía también retira permisos de la interfaz.
+        enviar(
+                jugador,
+                "guerras-disponibles:" + guerrasDisponibles);
     }
 
     private void enviarEstadoEleccion(

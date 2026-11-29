@@ -57,6 +57,8 @@ let amigosInvisiblesDisponibles = new Set();
 // Solo contiene la elección privada que nos envió el servidor.
 let eleccionActual = null;
 let firmaEleccionMostrada = "";
+// Cartas propias de Guerra de nieve que podemos utilizar.
+let guerrasDisponibles = new Set();
 
 let cartasPoloDisponibles = new Set();
 let vidasPorNombre = new Map();
@@ -337,6 +339,7 @@ function conectar(sesion, accion) {
   carbonesDisponibles.clear();
   platosDisponibles.clear();
   cartasPoloDisponibles.clear();
+  guerrasDisponibles.clear();
   actualizarControlesAcciones();
   // No conservamos permisos de una conexión anterior.
   comidasDisponibles.clear();
@@ -654,6 +657,17 @@ function conectar(sesion, accion) {
       return;
     }
 
+    if (mensaje.startsWith("guerras-disponibles:")) {
+      const texto = mensaje.slice("guerras-disponibles:".length);
+
+      guerrasDisponibles = new Set(
+        texto === "" ? [] : texto.split("\n")
+      );
+
+      actualizarControlesAcciones();
+      return;
+    }
+
     if (mensaje.startsWith("mano:")) {
       const texto = mensaje.slice("mano:".length);
       const datos = texto === "" ? [] : texto.split("\n");
@@ -675,6 +689,29 @@ function conectar(sesion, accion) {
         // implementemos jugar y descartar cartas.
         elemento.dataset.identificador = identificador;
         elemento.dataset.tipo = tipo;
+
+        if (tipo === "GUERRA_DE_NIEVE") {
+          const boton = document.createElement("button");
+
+          boton.type = "button";
+          boton.textContent = "Iniciar Guerra de nieve";
+          boton.dataset.guerraNieve = identificador;
+          boton.disabled = true;
+
+          boton.addEventListener("click", () => {
+            if (boton.disabled || partidaFinalizada) {
+              return;
+            }
+
+            // El servidor establece el orden y genera cada ataque.
+            // No enviamos cartas de Bola de nieve ni objetivos.
+            if (enviar(`usar-guerra-de-nieve:${identificador}`)) {
+              boton.disabled = true;
+            }
+          });
+
+          elemento.append(" ", boton);
+        }
 
         if (tipo === "AMIGO_INVISIBLE") {
           const boton = document.createElement("button");
@@ -1380,6 +1417,12 @@ function actualizarControlesAcciones() {
       || !amigosInvisiblesDisponibles.has(
         boton.dataset.amigoInvisible
       );
+  });
+  document.querySelectorAll(
+    "button[data-guerra-nieve]"
+  ).forEach((boton) => {
+    boton.disabled = partidaFinalizada
+      || !guerrasDisponibles.has(boton.dataset.guerraNieve);
   });
   actualizarControlesIntercambio();
   actualizarControlesCarbon();
