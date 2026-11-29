@@ -12,7 +12,8 @@ public interface EfectoRecorrido {
         COMPLETADO,
         INICIADOR_ELIMINADO,
         INICIADOR_ABANDONO,
-        PARTIDA_TERMINADA
+        PARTIDA_TERMINADA,
+        INTERRUMPIDO_POR_EFECTO
     }
 
     // Un paso automático puede completarse inmediatamente.

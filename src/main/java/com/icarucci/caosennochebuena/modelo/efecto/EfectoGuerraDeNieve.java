@@ -78,6 +78,9 @@ public final class EfectoGuerraDeNieve
 
             case PARTIDA_TERMINADA ->
                     "finaliza su Guerra de nieve porque la partida terminó.";
+                    
+            case INTERRUMPIDO_POR_EFECTO ->
+                    "ve interrumpida su Guerra de nieve.";
         };
 
         contexto.registrarEvento(iniciador, descripcion, null);

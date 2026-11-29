@@ -297,6 +297,34 @@ public class JuegoWebSocket extends TextWebSocketHandler {
             Partida partida = registroSalas.partidaDe(codigoSala);
             String identificador = buscarIdentificador(origen);
 
+            if (texto.startsWith("usar-apagon-navideno:")) {
+                // Dos líneas: carta propia y ataque que se quiere cancelar.
+                String[] datos = texto
+                        .substring("usar-apagon-navideno:".length())
+                        .split("\n", -1);
+
+                if (datos.length != 2) {
+                    enviarEstadoPreparacion(identificador, jugador);
+                    return;
+                }
+
+                // El servidor conoce al autor para validar y consumir la carta,
+                // pero no lo incorpora a los eventos públicos de Apagón.
+                if (partida.usarApagonNavideno(
+                        identificador,
+                        datos[0],
+                        datos[1])) {
+
+                    // Actualizamos a todos después de cancelar y cambiar turno.
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    // Una solicitud atrasada o inválida no consume la carta.
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
             if (texto.startsWith("usar-guerra-de-nieve:")) {
                 String identificadorCarta = texto.substring(
                         "usar-guerra-de-nieve:".length());
@@ -1043,6 +1071,19 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         enviar(
                 jugador,
                 "guerras-disponibles:" + guerrasDisponibles);
+
+        // Estos permisos pueden existir aunque no sea el turno del jugador.
+        // Solo contienen identificadores de sus propias cartas.
+        String apagonesDisponibles = partida.getManoDe(identificador).stream()
+                .filter(carta ->
+                        partida.puedeUsarApagonNavideno(
+                                identificador, carta.identificador()))
+                .map(carta -> carta.identificador())
+                .collect(java.util.stream.Collectors.joining("\n"));
+
+        enviar(
+                jugador,
+                "apagones-disponibles:" + apagonesDisponibles);
     }
 
     private void enviarEstadoEleccion(

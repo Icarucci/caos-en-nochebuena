@@ -95,5 +95,16 @@ public interface ContextoEfectoCarta {
 
     // Inicia un recorrido con el comportamiento que ejecutará sus pasos.
     void iniciarRecorrido(RecorridoPendiente recorrido,EfectoRecorrido efecto);
+
+    // Detiene el recorrido completo, sin ejecutar los pasos restantes.
+    void interrumpirRecorrido();
+
+    // Cancela la bola actual sin avanzar un recorrido
+    // ni activar beneficios por bloqueo.
+    void cancelarAtaque();
+
+    // Finaliza el turno actual descartando al azar el exceso de cartas.
+    // Antes deben haberse resuelto o cancelado las acciones pendientes.
+    void finalizarTurnoConDescarteAleatorio();
     
 }

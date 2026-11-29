@@ -433,3 +433,18 @@ están pendientes de implementar.
 - Los participantes que abandonaron o fueron eliminados se omiten.
 - Se verificaron manualmente el recorrido, las respuestas y las
   interrupciones.
+
+  ### Apagón navideño — 29/11/2026
+
+- Cualquier participante activo puede utilizarlo durante una bola pendiente,
+  aunque no sea su turno, incluido quien lanzó el ataque.
+- Cancela la bola sin aplicar daño y termina el turno actual.
+- Durante Guerra de nieve también interrumpe los ataques restantes.
+- Los daños y efectos ya resueltos se conservan.
+- La carta se descarta sin reemplazo y el registro no identifica al autor.
+  Las cantidades de cartas permanecen públicas y permiten deducciones.
+- El exceso de cartas del dueño del turno se descarta al azar.
+- No activa Doble entrega ni interrumpe elecciones de Amigo invisible.
+- Se valida el identificador del ataque para rechazar solicitudes atrasadas
+  sin consumir la carta.
+- Se verificó manualmente el funcionamiento.

@@ -59,6 +59,9 @@ let eleccionActual = null;
 let firmaEleccionMostrada = "";
 // Cartas propias de Guerra de nieve que podemos utilizar.
 let guerrasDisponibles = new Set();
+// Apagones propios que el servidor permite utilizar en el ataque actual.
+let apagonesDisponibles = new Set();
+
 
 let cartasPoloDisponibles = new Set();
 let vidasPorNombre = new Map();
@@ -340,6 +343,7 @@ function conectar(sesion, accion) {
   platosDisponibles.clear();
   cartasPoloDisponibles.clear();
   guerrasDisponibles.clear();
+  apagonesDisponibles.clear();
   actualizarControlesAcciones();
   // No conservamos permisos de una conexión anterior.
   comidasDisponibles.clear();
@@ -470,7 +474,8 @@ function conectar(sesion, accion) {
           sinDefensaPropia: sinDefensaPropia === "true"
         };
       }
-
+      // Recalculamos Apagón al comenzar, cambiar o cerrar una bola.
+      actualizarControlesAcciones();
       actualizarControlesCombate();
       return;
     }
@@ -668,6 +673,17 @@ function conectar(sesion, accion) {
       return;
     }
 
+    if (mensaje.startsWith("apagones-disponibles:")) {
+      const texto = mensaje.slice("apagones-disponibles:".length);
+
+      apagonesDisponibles = new Set(
+        texto === "" ? [] : texto.split("\n")
+      );
+
+      actualizarControlesAcciones();
+      return;
+    }
+
     if (mensaje.startsWith("mano:")) {
       const texto = mensaje.slice("mano:".length);
       const datos = texto === "" ? [] : texto.split("\n");
@@ -689,6 +705,33 @@ function conectar(sesion, accion) {
         // implementemos jugar y descartar cartas.
         elemento.dataset.identificador = identificador;
         elemento.dataset.tipo = tipo;
+
+        if (tipo === "APAGON_NAVIDENO") {
+          const boton = document.createElement("button");
+
+          boton.type = "button";
+          boton.textContent = "Provocar apagón";
+          boton.dataset.apagonNavideno = identificador;
+          boton.disabled = true;
+
+          boton.addEventListener("click", () => {
+            if (boton.disabled || partidaFinalizada || !ataqueActual) {
+              return;
+            }
+
+            // Identificamos la bola visible para que una solicitud
+            // atrasada no cancele otra que haya comenzado después.
+            const identificadorAtaque = ataqueActual.identificador;
+
+            if (enviar(
+              `usar-apagon-navideno:${identificador}\n${identificadorAtaque}`
+            )) {
+              boton.disabled = true;
+            }
+          });
+
+          elemento.append(" ", boton);
+        }        
 
         if (tipo === "GUERRA_DE_NIEVE") {
           const boton = document.createElement("button");
@@ -1424,6 +1467,17 @@ function actualizarControlesAcciones() {
     boton.disabled = partidaFinalizada
       || !guerrasDisponibles.has(boton.dataset.guerraNieve);
   });
+  document.querySelectorAll(
+    "button[data-apagon-navideno]"
+  ).forEach((boton) => {
+    // No exigimos turno propio ni permiso de defensa:
+    // cualquier participante autorizado puede intervenir.
+    boton.disabled = partidaFinalizada
+      || socket?.readyState !== WebSocket.OPEN
+      || !ataqueActual
+      || ataqueActual.segundos <= 0
+      || !apagonesDisponibles.has(boton.dataset.apagonNavideno);
+  });  
   actualizarControlesIntercambio();
   actualizarControlesCarbon();
   actualizarControlesPlatos();

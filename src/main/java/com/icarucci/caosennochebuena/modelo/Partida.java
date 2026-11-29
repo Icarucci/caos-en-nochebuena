@@ -40,7 +40,7 @@ import com.icarucci.caosennochebuena.modelo.efecto.EfectoAmigoInvisible;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoEleccionPendiente;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoRecorrido;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoGuerraDeNieve;
-
+import com.icarucci.caosennochebuena.modelo.efecto.EfectoApagonNavideno;
 
 
 public class Partida {
@@ -464,6 +464,24 @@ public class Partida {
                             recorrido, efecto);
                 }
 
+                @Override
+                public void interrumpirRecorrido() {
+                    // Reutilizamos la finalización y su limpieza.
+                    finalizarRecorridoPendiente(
+                            EfectoRecorrido.MotivoFinalizacion
+                                    .INTERRUMPIDO_POR_EFECTO);
+                }
+
+                @Override
+                public void cancelarAtaque() {
+                    Partida.this.cancelarAtaqueSinContinuar();
+                }
+
+                @Override
+                public void finalizarTurnoConDescarteAleatorio() {
+                    Partida.this.finalizarTurnoConDescarteAleatorio();
+                }
+
     };
 
 
@@ -503,6 +521,10 @@ public class Partida {
         }
 
         // Acciones implementadas.
+        efectos.put(
+                TipoCarta.APAGON_NAVIDENO,
+                new EfectoApagonNavideno());
+
         efectos.put(
                 TipoCarta.GUERRA_DE_NIEVE,
                 new EfectoGuerraDeNieve());
@@ -778,6 +800,37 @@ public class Partida {
         }
 
         return ordenDeTurnos.get(posicionDeTurno);
+    }
+
+    private void finalizarTurnoConDescarteAleatorio() {
+        // Esta operación no debe dejar una resolución incompleta.
+        if (fase != Fase.EN_JUEGO || hayAccionPendiente()) {
+            throw new IllegalStateException(
+                    "Primero deben cerrarse las acciones pendientes");
+        }
+
+        String jugadorDeTurno = getJugadorDeTurno();
+
+        int exceso = Math.max(
+                0,
+                manosPorJugador.get(jugadorDeTurno).size() - 4);
+
+        // Reutilizamos el descarte aleatorio que ya utiliza el temporizador.
+        descartarExcesoAlAzar(jugadorDeTurno);
+
+        // Es una interrupción, no un turno perdido por tiempo.
+        // Corta la secuencia de vencimientos consecutivos.
+        turnosPerdidos.remove(jugadorDeTurno);
+
+        // Identifica al dueño del turno, que es información pública.
+        // No identifica a quien provocó la interrupción.
+        registrarEvento(
+                jugadorDeTurno,
+                "finaliza su turno por interrupción y descarta "
+                        + exceso + " carta(s).",
+                null);
+
+        avanzarTurno();
     }
 
     public synchronized boolean terminarTurno(String identificador) {
@@ -1280,6 +1333,79 @@ public class Partida {
     private record CartasParaCompartirComida(
             Carta accion,
             Carta comida) {
+    }
+
+    public synchronized boolean puedeUsarApagonNavideno(
+            String jugador, String identificadorCarta) {
+
+        AtaquePendiente ataque = combate.getAtaquePendiente();
+
+        return ataque != null
+                && buscarApagonNavidenoUtilizable(
+                        jugador,
+                        identificadorCarta,
+                        ataque.identificador()) != null;
+    }
+
+    public synchronized boolean usarApagonNavideno(
+            String jugador,
+            String identificadorCarta,
+            String identificadorAtaque) {
+
+        Carta apagon = buscarApagonNavidenoUtilizable(
+                jugador,
+                identificadorCarta,
+                identificadorAtaque);
+
+        if (apagon == null) {
+            return false;
+        }
+
+        EfectoCarta efecto = efectosPorTipo.get(apagon.tipo());
+
+        if (efecto == null) {
+            return false;
+        }
+
+        // Consumimos el ejemplar sin registrar públicamente su autor.
+        manosPorJugador.get(jugador).remove(apagon);
+        mazo.descartar(apagon);
+
+        // La validación y la ejecución ocurren bajo el mismo bloqueo.
+        // El ataque no puede cambiar entre ambos pasos.
+        efecto.aplicar(contextoEfectos, jugador, null);
+
+        return true;
+    }
+
+    private Carta buscarApagonNavidenoUtilizable(
+            String jugador,
+            String identificadorCarta,
+            String identificadorAtaque) {
+
+        AtaquePendiente ataque = combate.getAtaquePendiente();
+
+        // Esta intervención necesita un ataque activo.
+        // No usamos hayAccionPendiente para rechazarlo.
+        if (fase != Fase.EN_JUEGO
+                || ataque == null
+                || eleccionPendiente != null
+                || !sigueParticipando(jugador)
+                || identificadorCarta == null
+                || identificadorAtaque == null
+                || !ataque.identificador().equals(identificadorAtaque)
+                || combate.vencioRespuesta()) {
+            return null;
+        }
+
+        // No comprobamos el dueño del turno: cualquiera puede intervenir,
+        // incluido el objetivo o quien lanzó la bola.
+        return manosPorJugador.getOrDefault(jugador, List.of()).stream()
+                .filter(carta ->
+                        carta.identificador().equals(identificadorCarta)
+                        && carta.tipo() == TipoCarta.APAGON_NAVIDENO)
+                .findFirst()
+                .orElse(null);
     }
 
     public synchronized boolean puedeUsarGuerraDeNieve(
@@ -2255,6 +2381,30 @@ public class Partida {
                 contextoEfectos,
                 terminado.iniciador(),
                 motivo);
+    }
+
+    private void cancelarAtaqueSinContinuar() {
+        if (!combate.hayAtaquePendiente()) {
+            return;
+        }
+
+        // No usamos cerrarAtaquePendiente:
+        // ese método podría iniciar el siguiente ataque del recorrido.
+        combate.cerrarAtaque();
+
+        // Si hay un recorrido, su finalización administra el reloj.
+        // El efecto que cancela decide también si lo interrumpe.
+        if (recorridoPendiente == null) {
+            if (fase == Fase.EN_JUEGO) {
+                vencimientoDelTurno =
+                        System.nanoTime() + tiempoDeTurnoPausado;
+            }
+
+            tiempoDeTurnoPausado = 0;
+        }
+
+        // No contamos esto como un bloqueo ni habilitamos Doble entrega.
+        // El mensaje de la cancelación lo registra el efecto que la provocó.
     }
 
     private void pausarRelojDeTurno() {
