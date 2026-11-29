@@ -2,6 +2,7 @@ package com.icarucci.caosennochebuena.modelo.efecto;
 
 import java.util.List;
 import com.icarucci.caosennochebuena.modelo.Carta;
+import com.icarucci.caosennochebuena.modelo.EleccionPendiente;
 
 // Define las operaciones que un efecto puede solicitar a la partida.
 // No expone mapas de jugadores, manos ni otros datos modificables.
@@ -71,4 +72,22 @@ public interface ContextoEfectoCarta {
 
     // Incorpora las cartas aportadas al mazo principal y mezcla todo.
     void incorporarCartasAlMazoYMezclar(List<Carta> aportadas);
+
+    // Retira cartas del mazo sin incorporarlas todavía a una mano.
+    List<Carta> reservarCartasDelMazo(int cantidad);
+
+    // Guarda una elección nueva con sus cartas reservadas.
+    void abrirEleccion(EleccionPendiente eleccion);
+
+    // Incorpora a la mano una carta previamente reservada o retirada.
+    void entregarCarta(String jugador, Carta carta);
+
+    // Reemplaza el paso actual, comprobando su identificador.
+    void actualizarEleccion(
+            String identificadorActual,
+            EleccionPendiente actualizada);
+
+    // Libera el estado después de resolver sus cartas reservadas.
+    void cerrarEleccion(String identificadorActual);
+    
 }

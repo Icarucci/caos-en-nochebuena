@@ -28,6 +28,7 @@ import com.icarucci.caosennochebuena.modelo.AtaquePendiente;
 import com.icarucci.caosennochebuena.modelo.MensajeSala;
 import com.icarucci.caosennochebuena.modelo.TipoCarta;
 import com.icarucci.caosennochebuena.modelo.CategoriaCarta;
+import com.icarucci.caosennochebuena.modelo.EleccionPendiente;
 
 
 
@@ -295,6 +296,88 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         if (registroSalas.estaIniciada(codigoSala)) {
             Partida partida = registroSalas.partidaDe(codigoSala);
             String identificador = buscarIdentificador(origen);
+
+            if (texto.startsWith("usar-amigo-invisible:")) {
+                String identificadorCarta = texto.substring(
+                        "usar-amigo-invisible:".length());
+
+                if (partida.usarAmigoInvisible(
+                        identificador, identificadorCarta)) {
+
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
+            if (texto.startsWith("elegir-cartas-eleccion:")) {
+                // Dos líneas: elección vigente y cartas elegidas.
+                // Varias cartas se separarían por comas.
+                String[] datos = texto
+                        .substring("elegir-cartas-eleccion:".length())
+                        .split("\n", -1);
+
+                if (datos.length != 2) {
+                    enviarEstadoPreparacion(identificador, jugador);
+                    return;
+                }
+
+                List<String> seleccion = datos[1].isEmpty()
+                        ? List.of()
+                        : List.of(datos[1].split(",", -1));
+
+                // La identidad proviene de la conexión.
+                // Partida comprueba dueño, identificador y plazo;
+                // el efecto comprueba las opciones y la cantidad.
+                if (partida.seleccionarCartasDeEleccion(
+                        identificador, datos[0], seleccion)) {
+
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
+
+            if (texto.startsWith("elegir-destinatario-eleccion:")) {
+                // Dos líneas: elección vigente y nombre del destinatario.
+                String[] datos = texto
+                        .substring("elegir-destinatario-eleccion:".length())
+                        .split("\n", -1);
+
+                if (datos.length != 2) {
+                    enviarEstadoPreparacion(identificador, jugador);
+                    return;
+                }
+
+                // No enviamos ni aceptamos identificadores de acceso ajenos
+                // como forma de seleccionar jugadores desde la interfaz.
+                String destinatario = jugadores.entrySet().stream()
+                        .filter(entrada ->
+                                codigoSala.equals(
+                                        entrada.getValue().codigoSala())
+                                && datos[1].equals(
+                                        entrada.getValue().nombre()))
+                        .map(Map.Entry::getKey)
+                        .findFirst()
+                        .orElse(null);
+
+                if (destinatario != null
+                        && partida.seleccionarDestinatarioDeEleccion(
+                                identificador,
+                                datos[0],
+                                destinatario)) {
+
+                    avisarPreparacionSala(codigoSala);
+                } else {
+                    enviarEstadoPreparacion(identificador, jugador);
+                }
+
+                return;
+            }
 
             if (texto.startsWith("usar-carta-al-polo-norte:")) {
                 String identificadorCarta = texto.substring(
@@ -676,9 +759,12 @@ public class JuegoWebSocket extends TextWebSocketHandler {
 
         boolean pausado = partida.getAtaquePendiente() != null;
 
-        // Mientras se responde, nadie puede finalizar el turno.
+        // No permitimos terminar voluntariamente con un ataque
+        // o una elección pendiente.
         boolean puedeFinalizar =
-                identificador.equals(identificadorDeTurno) && !pausado;
+                identificador.equals(identificadorDeTurno)
+                && !pausado
+                && !partida.hayEleccionPendiente();
 
         // Conservamos las primeras cuatro líneas del mensaje anterior
         // y agregamos el permiso de ataque y el estado de pausa.
@@ -917,6 +1003,68 @@ public class JuegoWebSocket extends TextWebSocketHandler {
                 .collect(java.util.stream.Collectors.joining("\n"));
 
         enviar(jugador,"cartas-polo-disponibles:" + cartasPoloDisponibles);
+
+        String amigosDisponibles = partida.getManoDe(identificador).stream()
+                .filter(carta ->
+                        partida.puedeUsarAmigoInvisible(
+                                identificador, carta.identificador()))
+                .map(carta -> carta.identificador())
+                .collect(java.util.stream.Collectors.joining("\n"));
+
+        enviar(
+                jugador,
+                "amigos-invisibles-disponibles:" + amigosDisponibles);
+    }
+
+    private void enviarEstadoEleccion(
+            String identificador, Jugador jugador, Partida partida) {
+
+        // Solo informa la existencia de una elección, sin sus opciones.
+        enviar(
+                jugador,
+                "eleccion-en-curso:" + partida.hayEleccionPendiente());
+
+        // Esta consulta solo entrega el estado a quien debe responder.
+        EleccionPendiente eleccion =
+                partida.getEleccionPendienteDe(identificador);
+
+        if (eleccion == null) {
+            // También permite cerrar una elección ya resuelta en la interfaz.
+            enviar(jugador, "eleccion:ninguna");
+            return;
+        }
+
+        List<String> datos = new ArrayList<>();
+
+        // Cabecera de cinco líneas.
+        datos.add(eleccion.identificador());
+        datos.add(eleccion.tipo().name());
+        datos.add(eleccion.etapa().name());
+        datos.add(String.join(",", eleccion.identificadoresSeleccionados()));
+        datos.add(Integer.toString(eleccion.cartasReservadas().size()));
+
+        // Cada opción ocupa cuatro líneas, como las cartas de la mano.
+        for (var carta : eleccion.cartasReservadas()) {
+            datos.add(carta.identificador());
+            datos.add(carta.tipo().name());
+            datos.add(carta.tipo().getNombre());
+            datos.add(carta.tipo().getCategoria().name());
+        }
+
+        // Las líneas restantes contienen nombres de destinatarios válidos.
+        // No enviamos sus identificadores de acceso.
+        for (String destinatario
+                : partida.getDestinatariosDeEleccion(identificador)) {
+
+            Jugador candidato = jugadores.get(destinatario);
+
+            if (candidato != null
+                    && jugador.codigoSala().equals(candidato.codigoSala())) {
+                datos.add(candidato.nombre());
+            }
+        }
+
+        enviar(jugador, "eleccion:" + String.join("\n", datos));
     }
 
     private void enviarEstadoCombate(String identificador, Jugador jugador) {
@@ -925,6 +1073,9 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         if (partida == null) {
             return;
         }
+
+        // Recupera la elección al reconectar y actualiza sus etapas.
+        enviarEstadoEleccion(identificador, jugador, partida);
 
         // Recuperamos los permisos al reconectar y cuando cambia el estado.
         enviarEstadoAcciones(identificador, jugador, partida);

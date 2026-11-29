@@ -158,6 +158,42 @@
     </section>
   </section>
 
+  <!-- Solo se abre cuando este jugador debe completar una elección.
+       Las cartas reservadas no forman parte de su mano todavía. -->
+  <dialog id="dialogo-eleccion" aria-labelledby="titulo-eleccion">
+    <h2 id="titulo-eleccion">Elección pendiente</h2>
+
+    <!-- El turno sigue corriendo mientras se elige. -->
+    <p>
+      Tiempo restante:
+      <span id="tiempo-eleccion">01:00</span>
+    </p>
+
+    <p id="estado-eleccion" role="status"></p>
+
+    <!-- Primera etapa: elegir qué carta conservar. -->
+    <section id="etapa-carta-eleccion" hidden>
+      <h3>Elegí la carta que querés conservar</h3>
+      <div id="cartas-eleccion"></div>
+    </section>
+
+    <!-- Segunda etapa: decidir quién recibe la otra carta. -->
+    <section id="etapa-destinatario-eleccion" hidden>
+      <h3>Elegí a quién regalarle la otra carta</h3>
+
+      <p id="carta-conservada"></p>
+      <p id="carta-regalo"></p>
+
+      <label for="destinatario-eleccion">Destinatario</label>
+      <select id="destinatario-eleccion" disabled></select>
+
+      <button id="confirmar-destinatario-eleccion"
+              type="button" disabled>
+        Entregar regalo
+      </button>
+    </section>
+  </dialog>
+
   <!-- Permanece visible aunque el servidor cierre la conexión de la partida. -->
   <dialog id="resultado-partida" aria-labelledby="titulo-resultado">
     <h2 id="titulo-resultado">Partida finalizada</h2>

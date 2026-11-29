@@ -398,3 +398,22 @@ están pendientes de implementar.
 - Se reutilizó la retirada aleatoria de cartas, también utilizada por Carbón.
 - Se verificaron manualmente los aportes, la devolución y la exclusión
   de un participante con la mano vacía.
+
+  ### Amigo invisible y elecciones pendientes — 29/11/2026
+
+- Se creó EleccionPendiente para conservar cartas reservadas,
+  selecciones, etapas y el orden de quienes deben responder.
+- Amigo invisible reserva dos cartas del mazo: primero se elige
+  cuál conservar y después a quién regalar la restante.
+- Las opciones se envían únicamente al jugador que debe elegir.
+- La reconexión recupera el progreso sin repetir el robo.
+- Mientras se elige, se bloquean otras jugadas y el cierre voluntario
+  del turno; el reloj continúa corriendo.
+- Al vencer, se sortea la carta propia si no fue elegida y se sortea
+  al destinatario entre los otros participantes activos.
+- Una elección previa se conserva durante la resolución automática.
+- Después se procesa el vencimiento normal del turno.
+- Al abandonar o finalizar la partida, se liberan las reservas
+  enviándolas al descarte.
+- Se verificaron manualmente la entrega, la reconexión y los dos
+  casos de resolución automática por tiempo.
