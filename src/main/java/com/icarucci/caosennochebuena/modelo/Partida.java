@@ -42,6 +42,10 @@ import com.icarucci.caosennochebuena.modelo.efecto.EfectoRecorrido;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoGuerraDeNieve;
 import com.icarucci.caosennochebuena.modelo.efecto.EfectoApagonNavideno;
 
+import com.icarucci.caosennochebuena.modelo.habilidad.ContextoHabilidad;
+import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadDePreparacion;
+import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadSarahKohinoor;
+
 
 public class Partida {
 
@@ -60,6 +64,8 @@ public class Partida {
     private final Map<String, Rol> roles;
     // Las vidas actuales pueden cambiar; el rol y sus vidas iniciales no.
     private final Map<String, Integer> vidasPorJugador = new HashMap<>();
+    // El máximo puede cambiar por una habilidad sin modificar el rol.
+    private final Map<String, Integer> vidasMaximasPorJugador = new HashMap<>();
     // Las opciones se sortean una sola vez y se conservan durante la partida.
     private final Map<String, List<Habilidad>> opcionesPorJugador;
 
@@ -149,6 +155,39 @@ public class Partida {
     // Se consultan cuando termina toda la cadena de la bola.
     private final Map<TipoCarta, EfectoAlFinalizarBola> efectosAlFinalizarBola = Map.of(TipoCarta.DOBLE_ENTREGA,new EfectoDobleEntrega());
 
+    // Beneficios que se aplican al confirmar una habilidad.
+    // MANO_NUEVA es el identificador que conservamos para Sarah Kohinoor.
+    private final Map<Habilidad, HabilidadDePreparacion>
+            habilidadesDePreparacion = Map.of(
+                    Habilidad.MANO_NUEVA,
+                    new HabilidadSarahKohinoor());
+
+    // Las habilidades solicitan operaciones; Partida modifica el estado.
+    private final ContextoHabilidad contextoHabilidades =
+            new ContextoHabilidad() {
+
+        @Override
+        public void aumentarVidasIniciales(String jugador, int cantidad) {
+            // Esta operación solo corresponde a la preparación.
+            if (fase != Fase.ELECCION_DE_HABILIDAD
+                    || cantidad <= 0
+                    || !roles.containsKey(jugador)
+                    || jugadoresQueAbandonaron.contains(jugador)) {
+
+                throw new IllegalStateException(
+                        "No se pueden aumentar las vidas iniciales");
+            }
+
+            int nuevasMaximas =
+                    vidasMaximasPorJugador.get(jugador) + cantidad;
+            int nuevasActuales =
+                    vidasPorJugador.get(jugador) + cantidad;
+
+            vidasMaximasPorJugador.put(jugador, nuevasMaximas);
+            vidasPorJugador.put(jugador, nuevasActuales);
+        }
+    };
+
     // Adaptador privado entre los efectos y el estado de esta partida.
     // No se entrega al navegador ni se expone mediante un getter.
     private final ContextoEfectoCarta contextoEfectos = new ContextoEfectoCarta() {
@@ -203,10 +242,10 @@ public class Partida {
                     }
 
                     int vidasActuales = vidasPorJugador.get(jugador);
-                    int vidasMaximas = roles.get(jugador).getVidasIniciales();
+                    int vidasMaximas = vidasMaximasPorJugador.get(jugador);
 
                     // Calculamos el espacio disponible antes de sumar.
-                    // Así nunca superamos las vidas máximas del rol.
+                    // Así nunca superamos las vidas máximas del jugador.
                     int recuperadas = Math.min(
                             cantidad,
                             Math.max(0, vidasMaximas - vidasActuales));
@@ -576,8 +615,13 @@ public class Partida {
         this.roles = Map.copyOf(roles);
         // Inicializamos una sola vez las vidas de cada participante.
         // Reconectarse no vuelve a ejecutar este constructor.
-        this.roles.forEach((identificador, rol) ->
-                vidasPorJugador.put(identificador, rol.getVidasIniciales()));
+        // Inicializamos las vidas actuales y máximas con el valor del rol.
+        this.roles.forEach((identificador, rol) -> {
+            int vidasIniciales = rol.getVidasIniciales();
+
+            vidasPorJugador.put(identificador, vidasIniciales);
+            vidasMaximasPorJugador.put(identificador, vidasIniciales);
+        });
 
         // Usamos los mismos identificadores del reparto de roles.
         // Las opciones quedan guardadas hasta que llegue la etapa de mostrarlas.
@@ -706,6 +750,17 @@ public class Partida {
         }
 
         habilidadesElegidas.put(identificador, habilidad);
+
+        // La validación anterior impide confirmar dos veces.
+        // Aplicamos el beneficio antes de que la última elección
+        // pueda iniciar la partida.
+        HabilidadDePreparacion preparacion =
+                habilidadesDePreparacion.get(habilidad);
+
+        if (preparacion != null) {
+            preparacion.aplicar(contextoHabilidades, identificador);
+        }
+
         avanzarSiTodosEligieron();
         return true;
     }
@@ -1987,7 +2042,7 @@ public class Partida {
         // Excluye eliminados y abandonados; incluye desconectados.
         return sigueParticipando(jugador)
                 && vidasPorJugador.get(jugador)
-                        < roles.get(jugador).getVidasIniciales();
+                        < vidasMaximasPorJugador.get(jugador);
     }
 
     private boolean tienePermisoDeLanzamiento(String jugador) {

@@ -448,3 +448,15 @@ están pendientes de implementar.
 - Se valida el identificador del ataque para rechazar solicitudes atrasadas
   sin consumir la carta.
 - Se verificó manualmente el funcionamiento.
+
+### Habilidades: catálogo y primer efecto — 30/11/2026
+
+- Se actualizaron los nombres y las descripciones de las 16 habilidades.
+- Se creó un dado reutilizable, ejecutado en el servidor.
+- Se separaron los comportamientos de habilidades en modelo/habilidad.
+- Se incorporó un contrato reutilizable para habilidades de preparación.
+- Se implementó Sarah Kohinoor: una vida inicial y máxima adicional.
+- Las curaciones respetan el máximo de vidas de cada jugador.
+- Se verificaron las pruebas existentes y, manualmente, la vida adicional,
+  la curación hasta el nuevo máximo y la reconexión sin duplicar el beneficio.
+- Las demás habilidades quedan pendientes de implementación.

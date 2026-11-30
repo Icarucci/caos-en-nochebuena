@@ -1,92 +1,121 @@
 package com.icarucci.caosennochebuena.modelo;
 
-// Cada opción guarda el nombre y la explicación que verá el jugador al elegir.
+// Define las habilidades disponibles y sus explicaciones.
+// La ejecución de cada comportamiento se implementará por separado.
+//
+// Las habilidades no intervienen en los ataques de Guerra de nieve.
+// Los atributos iniciales, como la vida adicional, se mantienen.
 public enum Habilidad {
 
     A_FONDO(
-            "A fondo",
-            "Una vez en tu turno, descartá una carta adicional para lanzar "
-                    + "una segunda Bola de nieve. Podés atacar al mismo jugador."),
+            "El angurriento",
+            "Una vez en tu turno, después de usar una carta de comida "
+                    + "que recupere al menos una vida a algún jugador, "
+                    + "robá una carta del mazo."),
 
     BOLA_PESADA(
-            "Bola pesada",
-            "Al lanzar una Bola de nieve, podés exigir que el objetivo "
-                    + "descarte una carta adicional para usar Devolver."),
+            "El bruto",
+            "Una vez en tu turno, si una Bola de nieve que lanzaste "
+                    + "desde tu mano le quita una vida a otro jugador, "
+                    + "ese jugador descarta una carta al azar de su mano."),
 
     GOLPE_AL_EQUIPO(
-            "Golpe al equipo",
-            "Si tu Bola de nieve le quita una vida a otro jugador, "
-                    + "podés mandar su equipo al descarte."),
+            "El Mean Machine",
+            "Si una Bola de nieve que lanzaste desde tu mano "
+                    + "le quita una vida a otro jugador, podés enviar "
+                    + "su equipo al descarte."),
 
     ULTIMA_BARRERA(
-            "Última barrera",
+            "Zafaroni",
             "Cuando una Bola de nieve esté por quitarte una vida, "
-                    + "podés descartar tu equipo para bloquearla."),
+                    + "podés descartar tu equipo para bloquearla. "
+                    + "No bloquea daño directo."),
 
     REFLEJOS(
-            "Reflejos",
-            "Cuando te ataquen con una Bola de nieve, robá una carta. "
-                    + "Si es Esquive o Devolver, podés usarla para defenderte. "
-                    + "Si sale otra carta, descartala."),
+            "El magordito",
+            "Cuando una Bola de nieve esté por quitarte una vida, "
+                    + "revelá una carta del mazo. Si es Esquivar o Devolver, "
+                    + "se juega automáticamente. Si es otra carta, "
+                    + "descartala y recibí el daño. "
+                    + "Solo se revela una carta por cada recepción de la bola."),
 
     ME_METO_YO(
-            "Me meto yo",
+            "La defensora",
             "Cuando una Bola de nieve esté por quitarle una vida "
-                    + "a otro jugador, podés perder esa vida en su lugar."),
+                    + "a otro jugador, podés recibir ese daño en su lugar. "
+                    + "No podés defenderte nuevamente, pero tus equipos "
+                    + "pueden activar sus efectos."),
 
     AGARRATE_FUERTE(
-            "Agarrate fuerte",
-            "Si te juegan Grinch o En tarlipes, podés guardar tu equipo "
-                    + "en tu mano antes de que se lo lleven o lo descarten."),
+            "Argento",
+            "Si te juegan Grinch o En tarlipes, podés guardar "
+                    + "tu equipo en tu mano antes de que se lo lleven "
+                    + "o lo descarten. La carta del rival se consume igualmente."),
 
     OJO_AL_MAZO(
-            "Ojo al mazo",
-            "Al comenzar tu turno, mirá cuatro cartas del mazo y quedate "
-                    + "con dos. Las otras vuelven al mazo. "
-                    + "Árbol navideño conserva su robo extra."),
+            "Viuda negra",
+            "Al comenzar tu turno, en lugar de robar dos cartas, "
+                    + "mirá cuatro del mazo y elegí dos para tu mano. "
+                    + "Las restantes vuelven al fondo del mazo. "
+                    + "Árbol navideño conserva su robo adicional."),
 
     SEGUNDA_MANO(
-            "Segunda mano",
-            "Al comenzar tu turno, podés tomar la carta superior del descarte "
-                    + "en lugar de la primera que robarías del mazo."),
+            "El chino cirujano",
+            "Al comenzar tu turno, podés tomar la carta superior "
+                    + "del descarte en lugar de la primera carta del mazo. "
+                    + "La segunda carta se roba normalmente. "
+                    + "Árbol navideño conserva su robo adicional."),
 
     MANO_NUEVA(
-            "Mano nueva",
-            "Una vez en tu turno, descartá toda tu mano, con un mínimo "
-                    + "de una carta, y robá la misma cantidad más una."),
+            "Sarah Kohinoor",
+            "Comenzás la partida con una vida adicional. "
+                    + "Tu máximo de vidas también aumenta en uno."),
 
     PASE_DE_EMERGENCIA(
-            "Pase de emergencia",
-            "Cuando ataquen a otro jugador, podés darle un Esquive "
-                    + "o un Devolver de tu mano. Él decide si lo usa o lo guarda."),
+            "Yiya Mundano",
+            "Después de robar al comenzar tu turno, elegí un jugador, "
+                    + "incluyéndote, y tirá el dado. Si sale par, "
+                    + "recibe un escudo que permanece hasta romperse. "
+                    + "Si sale impar, recibe un punto de daño directo "
+                    + "que puede absorber ese escudo. "
+                    + "Cada jugador puede tener un solo escudo."),
 
     SOBREMESA(
-            "Sobremesa",
-            "Al finalizar tu turno, podés descartar cualquier carta de tu mano "
-                    + "para recuperar una vida, hasta tu máximo."),
+            "Holly Molly",
+            "Una vez en tu turno, podés tirar el dado. "
+                    + "Si sale par, recuperás una vida hasta tu máximo. "
+                    + "Si sale impar, no sucede nada."),
 
     TRATO_SECRETO(
-            "Trato secreto",
-            "Una vez en tu turno, elegí a otro jugador con cartas en la mano. "
-                    + "Cada uno elige una carta propia y se la da al otro. "
-                    + "El intercambio es obligatorio y ambos deben tener cartas."),
+            "La transa",
+            "Una vez en tu turno, elegí a otro jugador. "
+                    + "Ambos deben tener cartas en la mano. "
+                    + "Cada uno elige una carta propia y se la entrega "
+                    + "al otro. Una vez iniciado, el intercambio es obligatorio."),
 
     ULTIMO_REGALO(
-            "Último regalo",
-            "Si te eliminan y la partida sigue, lanzá una última Bola de nieve "
-                    + "a quien quieras, sin gastar una carta. "
-                    + "El objetivo no puede defenderse."),
+            "La chiqui",
+            "Cada vez que estés por morir por daño, después de resolver "
+                    + "las demás protecciones, tirá el dado. "
+                    + "Si sale par, quedás con una vida. "
+                    + "Si sale impar, quedás eliminado. "
+                    + "No evita la eliminación por abandono o inactividad."),
 
     MILAGRO_DE_LA_NAVIDAD(
-            "Milagro de la Navidad",
-            "Si al finalizar tu turno no tenés cartas en la mano, "
-                    + "robá una carta del mazo."),
+            "El Kevin",
+            "Cuando tu mano quede vacía al terminar de resolver "
+                    + "una acción o efecto, robá una carta del mazo. "
+                    + "Puede activarse fuera de tu turno. "
+                    + "No se activa si quedaste eliminado."),
 
     TURBOMAN(
             "Turboman",
-            "Al comenzar tu turno, podés robar una carta del mazo "
-                    + "y otra al azar de la mano de otro jugador. "
-                    + "Árbol navideño conserva su robo extra.");
+            "Al comenzar tu turno, en lugar de robar dos cartas del mazo, "
+                    + "robá una del mazo y otra al azar de la mano "
+                    + "de otro jugador elegido al azar entre quienes "
+                    + "tengan cartas. Si ninguno tiene cartas, "
+                    + "robá las dos del mazo. "
+                    + "Árbol navideño conserva su robo adicional.");
 
     private final String nombre;
     private final String descripcion;
