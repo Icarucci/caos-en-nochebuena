@@ -47,6 +47,8 @@ import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadDePreparacion;
 import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadSarahKohinoor;
 import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadDeRoboInicial;
 import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadTurboman;
+import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadAlUsarComida;
+import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadElAngurriento;
 
 
 public class Partida {
@@ -158,10 +160,9 @@ public class Partida {
     private final Map<TipoCarta, EfectoAlFinalizarBola> efectosAlFinalizarBola = Map.of(TipoCarta.DOBLE_ENTREGA,new EfectoDobleEntrega());
 
     // Beneficios que se aplican al confirmar una habilidad.
-    // MANO_NUEVA es el identificador que conservamos para Sarah Kohinoor.
     private final Map<Habilidad, HabilidadDePreparacion>
             habilidadesDePreparacion = Map.of(
-                    Habilidad.MANO_NUEVA,
+                    Habilidad.SARAH_KOHINOOR,
                     new HabilidadSarahKohinoor());
 
     // Habilidades que reemplazan las dos cartas del robo habitual.
@@ -169,6 +170,15 @@ public class Partida {
             habilidadesDeRoboInicial = Map.of(
                     Habilidad.TURBOMAN,
                     new HabilidadTurboman());
+
+    // Cada jugador tiene una sola habilidad.
+    // Conservamos quién consumió su activación limitada durante este turno.
+    private final Set<String> habilidadesUsadasEnTurno = new HashSet<>();
+
+    private final Map<Habilidad, HabilidadAlUsarComida>
+            habilidadesAlUsarComida = Map.of(
+                    Habilidad.EL_ANGURRIENTO,
+                    new HabilidadElAngurriento());                
 
     // Las habilidades solicitan operaciones; Partida modifica el estado.
     private final ContextoHabilidad contextoHabilidades =
@@ -249,6 +259,20 @@ public class Partida {
 
             Partida.this.registrarEvento(
                     jugador, descripcion, objetivo);
+        }
+
+        @Override
+        public boolean registrarUsoUnicoEnTurno(String jugador) {
+            // Solo permite una activación durante el turno propio.
+            if (fase != Fase.EN_JUEGO
+                    || !sigueParticipando(jugador)
+                    || !jugador.equals(getJugadorDeTurno())
+                    || !habilidadesElegidas.containsKey(jugador)) {
+                return false;
+            }
+
+            // add devuelve false cuando el jugador ya estaba registrado.
+            return habilidadesUsadasEnTurno.add(jugador);
         }
     };
 
@@ -583,6 +607,28 @@ public class Partida {
                 @Override
                 public void finalizarTurnoConDescarteAleatorio() {
                     Partida.this.finalizarTurnoConDescarteAleatorio();
+                }
+
+                @Override
+                public void notificarComidaResuelta(
+                        String jugador, int vidasRecuperadas) {
+
+                    if (fase != Fase.EN_JUEGO
+                            || !sigueParticipando(jugador)
+                            || !jugador.equals(getJugadorDeTurno())) {
+                        return;
+                    }
+
+                    HabilidadAlUsarComida habilidad =
+                            habilidadesAlUsarComida.get(
+                                    habilidadesElegidas.get(jugador));
+
+                    if (habilidad != null) {
+                        habilidad.aplicar(
+                                contextoHabilidades,
+                                jugador,
+                                vidasRecuperadas);
+                    }
                 }
 
     };
@@ -1050,6 +1096,8 @@ public class Partida {
         // Cada turno comienza con un lanzamiento normal disponible.
         bolasLanzadasEnTurno = 0;
         segundaBolaHabilitada = false;
+        // Cada nuevo turno recupera los usos limitados de habilidades.
+        habilidadesUsadasEnTurno.clear();
 
         String identificador = ordenDeTurnos.get(posicionDeTurno);
 

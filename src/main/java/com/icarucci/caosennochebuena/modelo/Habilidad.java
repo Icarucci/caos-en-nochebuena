@@ -7,31 +7,31 @@ package com.icarucci.caosennochebuena.modelo;
 // Los atributos iniciales, como la vida adicional, se mantienen.
 public enum Habilidad {
 
-    A_FONDO(
-            "El angurriento",
-            "Una vez en tu turno, después de usar una carta de comida "
-                    + "que recupere al menos una vida a algún jugador, "
-                    + "robá una carta del mazo."),
+    EL_ANGURRIENTO(
+        "El angurriento",
+        "Cada vez que uses una carta de comida en tu turno "
+                + "y al menos un jugador recupere una vida, "
+                + "robá una carta del mazo."),
 
-    BOLA_PESADA(
+    EL_BRUTO(
             "El bruto",
             "Una vez en tu turno, si una Bola de nieve que lanzaste "
                     + "desde tu mano le quita una vida a otro jugador, "
                     + "ese jugador descarta una carta al azar de su mano."),
 
-    GOLPE_AL_EQUIPO(
+    EL_MEAN_MACHINE(
             "El Mean Machine",
             "Si una Bola de nieve que lanzaste desde tu mano "
                     + "le quita una vida a otro jugador, podés enviar "
                     + "su equipo al descarte."),
 
-    ULTIMA_BARRERA(
+    ZAFARONI(
             "Zafaroni",
             "Cuando una Bola de nieve esté por quitarte una vida, "
                     + "podés descartar tu equipo para bloquearla. "
                     + "No bloquea daño directo."),
 
-    REFLEJOS(
+    EL_MAGORDITO(
             "El magordito",
             "Cuando una Bola de nieve esté por quitarte una vida, "
                     + "revelá una carta del mazo. Si es Esquivar o Devolver, "
@@ -39,39 +39,39 @@ public enum Habilidad {
                     + "descartala y recibí el daño. "
                     + "Solo se revela una carta por cada recepción de la bola."),
 
-    ME_METO_YO(
+    LA_DEFENSORA(
             "La defensora",
             "Cuando una Bola de nieve esté por quitarle una vida "
                     + "a otro jugador, podés recibir ese daño en su lugar. "
                     + "No podés defenderte nuevamente, pero tus equipos "
                     + "pueden activar sus efectos."),
 
-    AGARRATE_FUERTE(
+    ARGENTO(
             "Argento",
             "Si te juegan Grinch o En tarlipes, podés guardar "
                     + "tu equipo en tu mano antes de que se lo lleven "
                     + "o lo descarten. La carta del rival se consume igualmente."),
 
-    OJO_AL_MAZO(
+    VIUDA_NEGRA(
             "Viuda negra",
             "Al comenzar tu turno, en lugar de robar dos cartas, "
                     + "mirá cuatro del mazo y elegí dos para tu mano. "
                     + "Las restantes vuelven al fondo del mazo. "
                     + "Árbol navideño conserva su robo adicional."),
 
-    SEGUNDA_MANO(
+    EL_CHINO_CIRUJANO(
             "El chino cirujano",
             "Al comenzar tu turno, podés tomar la carta superior "
                     + "del descarte en lugar de la primera carta del mazo. "
                     + "La segunda carta se roba normalmente. "
                     + "Árbol navideño conserva su robo adicional."),
 
-    MANO_NUEVA(
+    SARAH_KOHINOOR(
             "Sarah Kohinoor",
             "Comenzás la partida con una vida adicional. "
                     + "Tu máximo de vidas también aumenta en uno."),
 
-    PASE_DE_EMERGENCIA(
+    YIYA_MUNDANO(
             "Yiya Mundano",
             "Después de robar al comenzar tu turno, elegí un jugador, "
                     + "incluyéndote, y tirá el dado. Si sale par, "
@@ -80,20 +80,20 @@ public enum Habilidad {
                     + "que puede absorber ese escudo. "
                     + "Cada jugador puede tener un solo escudo."),
 
-    SOBREMESA(
+    HOLLY_MOLLY(
             "Holly Molly",
             "Una vez en tu turno, podés tirar el dado. "
                     + "Si sale par, recuperás una vida hasta tu máximo. "
                     + "Si sale impar, no sucede nada."),
 
-    TRATO_SECRETO(
+    LA_TRANSA(
             "La transa",
             "Una vez en tu turno, elegí a otro jugador. "
                     + "Ambos deben tener cartas en la mano. "
                     + "Cada uno elige una carta propia y se la entrega "
                     + "al otro. Una vez iniciado, el intercambio es obligatorio."),
 
-    ULTIMO_REGALO(
+    LA_CHIQUI(
             "La chiqui",
             "Cada vez que estés por morir por daño, después de resolver "
                     + "las demás protecciones, tirá el dado. "
@@ -101,7 +101,7 @@ public enum Habilidad {
                     + "Si sale impar, quedás eliminado. "
                     + "No evita la eliminación por abandono o inactividad."),
 
-    MILAGRO_DE_LA_NAVIDAD(
+    EL_KEVIN(
             "El Kevin",
             "Cuando tu mano quede vacía al terminar de resolver "
                     + "una acción o efecto, robá una carta del mazo. "

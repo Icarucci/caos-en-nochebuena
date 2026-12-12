@@ -472,3 +472,13 @@ están pendientes de implementar.
 - El registro informa quién sufrió el robo sin revelar la carta.
 - Se verificó manualmente el funcionamiento y la reconexión
   sin repetir el robo.
+
+  ### El angurriento y nombres de habilidades — 12/12/2026
+
+- Se implementó El angurriento: cada comida jugada en el turno propio
+  que recupere al menos una vida permite robar una carta.
+- Las comidas grupales otorgan un solo robo por carta utilizada,
+  independientemente de cuántos jugadores se curen.
+- Se verificaron varias activaciones durante el mismo turno.
+- Se renombraron los identificadores del catálogo para que coincidan
+  con los nombres actuales de las habilidades.

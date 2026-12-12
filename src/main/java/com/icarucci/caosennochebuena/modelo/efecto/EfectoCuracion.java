@@ -50,9 +50,16 @@ public final class EfectoCuracion implements EfectoCarta {
                 "usa " + nombreCarta + ".",
                 null);
 
+        int vidasRecuperadas = 0;
+
         for (String destinatario : destinatarios) {
-            // Partida aplica el límite de vidas y registra la curación.
-            contexto.recuperarVidas(destinatario, cantidad);
+            // Contamos únicamente las vidas que realmente se recuperaron.
+            vidasRecuperadas += contexto.recuperarVidas(
+                    destinatario, cantidad);
         }
+
+        // Avisamos una sola vez, después de resolver toda la comida.
+        // Curar a varios jugadores no genera varias activaciones.
+        contexto.notificarComidaResuelta(jugador, vidasRecuperadas);
     }
 }

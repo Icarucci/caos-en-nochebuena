@@ -27,4 +27,8 @@ public interface ContextoHabilidad {
             String jugador,
             String descripcion,
             String objetivo);
+
+    // Registra el uso de una habilidad limitada a una vez por turno propio.
+    // Devuelve false si ya se utilizó o el jugador no puede activarla.
+    boolean registrarUsoUnicoEnTurno(String jugador);
 }

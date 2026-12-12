@@ -27,7 +27,7 @@ public interface ContextoEfectoCarta {
     // Un jugador desconectado conserva su participación.
     List<String> getParticipantesActivos();
 
-    // Recupera vidas sin superar el máximo del rol.
+    // Recupera vidas sin superar el máximo del jugador.
     // Devuelve cuántas vidas se recuperaron realmente.
     int recuperarVidas(String jugador, int cantidad);
 
@@ -106,5 +106,9 @@ public interface ContextoEfectoCarta {
     // Finaliza el turno actual descartando al azar el exceso de cartas.
     // Antes deben haberse resuelto o cancelado las acciones pendientes.
     void finalizarTurnoConDescarteAleatorio();
+
+    // Notifica el resultado completo de una comida.
+    // La cantidad incluye las vidas recuperadas por todos sus destinatarios.
+    void notificarComidaResuelta(String jugador, int vidasRecuperadas);
     
 }
