@@ -45,6 +45,8 @@ import com.icarucci.caosennochebuena.modelo.efecto.EfectoApagonNavideno;
 import com.icarucci.caosennochebuena.modelo.habilidad.ContextoHabilidad;
 import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadDePreparacion;
 import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadSarahKohinoor;
+import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadDeRoboInicial;
+import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadTurboman;
 
 
 public class Partida {
@@ -162,13 +164,18 @@ public class Partida {
                     Habilidad.MANO_NUEVA,
                     new HabilidadSarahKohinoor());
 
+    // Habilidades que reemplazan las dos cartas del robo habitual.
+    private final Map<Habilidad, HabilidadDeRoboInicial>
+            habilidadesDeRoboInicial = Map.of(
+                    Habilidad.TURBOMAN,
+                    new HabilidadTurboman());
+
     // Las habilidades solicitan operaciones; Partida modifica el estado.
     private final ContextoHabilidad contextoHabilidades =
             new ContextoHabilidad() {
 
         @Override
         public void aumentarVidasIniciales(String jugador, int cantidad) {
-            // Esta operación solo corresponde a la preparación.
             if (fase != Fase.ELECCION_DE_HABILIDAD
                     || cantidad <= 0
                     || !roles.containsKey(jugador)
@@ -185,6 +192,63 @@ public class Partida {
 
             vidasMaximasPorJugador.put(jugador, nuevasMaximas);
             vidasPorJugador.put(jugador, nuevasActuales);
+        }
+
+        @Override
+        public int robarCartas(String jugador, int cantidad) {
+            // Reutilizamos el robo existente, incluido el reciclado
+            // y el registro público de la cantidad.
+            return contextoEfectos.robarCartas(jugador, cantidad);
+        }
+
+        @Override
+        public List<String> getParticipantesActivos() {
+            return contextoEfectos.getParticipantesActivos();
+        }
+
+        @Override
+        public int getCantidadCartasDe(String jugador) {
+            return Partida.this.getCantidadCartasDe(jugador);
+        }
+
+        @Override
+        public boolean robarCartaAlAzar(
+                String jugador, String objetivo) {
+
+            if (fase != Fase.EN_JUEGO
+                    || !sigueParticipando(jugador)
+                    || !sigueParticipando(objetivo)
+                    || jugador.equals(objetivo)) {
+                return false;
+            }
+
+            List<Carta> manoDestino = manosPorJugador.get(jugador);
+
+            if (manoDestino == null) {
+                return false;
+            }
+
+            // Esta operación ya existe: retira una carta al azar
+            // sin mandarla al descarte ni modificar el equipo.
+            Carta carta = retirarCartaAleatoriaDeMano(objetivo);
+
+            if (carta == null) {
+                return false;
+            }
+
+            // Transferimos el mismo ejemplar, conservando su identificador.
+            manoDestino.add(carta);
+            return true;
+        }
+
+        @Override
+        public void registrarEvento(
+                String jugador,
+                String descripcion,
+                String objetivo) {
+
+            Partida.this.registrarEvento(
+                    jugador, descripcion, objetivo);
         }
     };
 
@@ -983,37 +1047,45 @@ public class Partida {
 
 
     private void iniciarTurnoActual() {
-        // El nuevo turno recupera el permiso para lanzar una bola.
         // Cada turno comienza con un lanzamiento normal disponible.
         bolasLanzadasEnTurno = 0;
         segundaBolaHabilitada = false;
 
         String identificador = ordenDeTurnos.get(posicionDeTurno);
-        List<Carta> mano = manosPorJugador.get(identificador);
 
-        // Robo normal: dos cartas al comenzar el turno.
-        mano.addAll(mazo.robar(2));
-
+        // Registramos el comienzo antes de los beneficios del turno.
         registrarEvento(
                 identificador,
                 "comienza el turno " + numeroDeTurno + "/24.",
                 null);
 
-        // Solo consultamos el equipo que ya estaba colocado.
+        HabilidadDeRoboInicial habilidad =
+                habilidadesDeRoboInicial.get(
+                        habilidadesElegidas.get(identificador));
+
+        if (habilidad != null) {
+            // La habilidad reemplaza el robo habitual completo.
+            habilidad.aplicar(contextoHabilidades, identificador);
+        } else {
+            // Sin una habilidad de reemplazo, conservamos el robo normal.
+            manosPorJugador.get(identificador)
+                    .addAll(mazo.robar(2));
+        }
+
+        // Los equipos actúan después del robo inicial.
+        // Turboman no reemplaza la carta adicional de Árbol navideño.
         Carta equipo = equipamiento.getEquipoDe(identificador);
 
         if (equipo != null) {
             EfectoInicioTurno efecto =
                     efectosDeInicioTurno.get(equipo.tipo());
 
-            // Los equipos sin un beneficio de inicio de turno
-            // no ejecutan ninguna acción en este momento.
             if (efecto != null) {
                 efecto.aplicar(contextoEfectos, identificador);
             }
         }
 
-        // El minuto empieza después del robo normal y sus adicionales.
+        // El minuto comienza después de resolver estos robos.
         iniciarRelojDeTurno();
     }
 

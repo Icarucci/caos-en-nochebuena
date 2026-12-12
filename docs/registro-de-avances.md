@@ -460,3 +460,15 @@ están pendientes de implementar.
 - Se verificaron las pruebas existentes y, manualmente, la vida adicional,
   la curación hasta el nuevo máximo y la reconexión sin duplicar el beneficio.
 - Las demás habilidades quedan pendientes de implementación.
+
+### Turboman — 12/12/2026
+
+- Se creó un contrato reutilizable para habilidades que reemplazan
+  el robo inicial del turno.
+- Turboman roba una carta del mazo y otra carta aleatoria de otro
+  jugador elegido al azar entre los participantes activos con cartas.
+- Si ningún otro jugador tiene cartas, roba ambas del mazo.
+- Árbol navideño conserva su robo adicional.
+- El registro informa quién sufrió el robo sin revelar la carta.
+- Se verificó manualmente el funcionamiento y la reconexión
+  sin repetir el robo.
