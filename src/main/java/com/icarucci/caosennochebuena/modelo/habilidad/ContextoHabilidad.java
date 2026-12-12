@@ -31,4 +31,8 @@ public interface ContextoHabilidad {
     // Registra el uso de una habilidad limitada a una vez por turno propio.
     // Devuelve false si ya se utilizó o el jugador no puede activarla.
     boolean registrarUsoUnicoEnTurno(String jugador);
+
+    // Descarta una carta aleatoria de la mano del objetivo.
+    // Devuelve false si no tiene una carta disponible.
+    boolean descartarCartaAlAzar(String objetivo);
 }

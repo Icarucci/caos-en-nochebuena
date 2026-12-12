@@ -482,3 +482,15 @@ están pendientes de implementar.
 - Se verificaron varias activaciones durante el mismo turno.
 - Se renombraron los identificadores del catálogo para que coincidan
   con los nombres actuales de las habilidades.
+
+  ### El bruto y registro de represalias — 12/12/2026
+
+- Se implementó El bruto: una vez por turno propio, cuando una Bola
+  de nieve lanzada desde la mano causa daño, el objetivo descarta
+  una carta aleatoria.
+- No se activa con Guerra de nieve ni con daño directo.
+- Se reutilizó el control de activaciones por turno.
+- Los mensajes de eliminación aparecen después de las represalias
+  de Bully navideño, conservando la prioridad interna de eliminación
+  y la comprobación del resultado.
+- Se verificó manualmente el funcionamiento.

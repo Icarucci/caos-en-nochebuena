@@ -49,6 +49,8 @@ import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadDeRoboInicial;
 import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadTurboman;
 import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadAlUsarComida;
 import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadElAngurriento;
+import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadAlCausarDanio;
+import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadElBruto;
 
 
 public class Partida {
@@ -128,6 +130,11 @@ public class Partida {
     // No guardamos aquí el contenido de las manos.
     private final List<EventoActividad> eventosPendientes = new ArrayList<>();
 
+    // Durante una resolución de daño, podemos reservar los mensajes
+    // de eliminación hasta terminar las represalias.
+    // null significa que no hay una reserva activa.
+    private List<EventoActividad> eventosDeEliminacionDiferidos;
+
     // Compartimos la misma instancia entre el inicio de la carta
     // y la resolución de sus elecciones. El estado está en Partida.
     private final EfectoAmigoInvisible efectoAmigoInvisible = new EfectoAmigoInvisible();
@@ -178,7 +185,13 @@ public class Partida {
     private final Map<Habilidad, HabilidadAlUsarComida>
             habilidadesAlUsarComida = Map.of(
                     Habilidad.EL_ANGURRIENTO,
-                    new HabilidadElAngurriento());                
+                    new HabilidadElAngurriento());  
+                    
+    // Habilidades que reaccionan al daño causado por una bola normal.
+    private final Map<Habilidad, HabilidadAlCausarDanio>
+            habilidadesAlCausarDanio = Map.of(
+                    Habilidad.EL_BRUTO,
+                    new HabilidadElBruto());
 
     // Las habilidades solicitan operaciones; Partida modifica el estado.
     private final ContextoHabilidad contextoHabilidades =
@@ -273,6 +286,12 @@ public class Partida {
 
             // add devuelve false cuando el jugador ya estaba registrado.
             return habilidadesUsadasEnTurno.add(jugador);
+        }
+
+        @Override
+        public boolean descartarCartaAlAzar(String objetivo) {
+            // Reutilizamos la operación existente y su registro de actividad.
+            return Partida.this.descartarCartaAlAzar(objetivo);
         }
     };
 
@@ -2318,6 +2337,41 @@ public class Partida {
         return true;
     }
 
+    private void aplicarHabilidadAlCausarDanio(
+        String atacante,
+        String objetivo,
+        int danioAplicado) {
+
+        // Solo admitimos daño efectivo de una bola del turno propio.
+        // Los recorridos, incluida Guerra de nieve, quedan excluidos.
+        if (fase != Fase.EN_JUEGO
+                || recorridoPendiente != null
+                || danioAplicado <= 0
+                || bolasLanzadasEnTurno <= 0
+                || !sigueParticipando(atacante)
+                || !atacante.equals(getJugadorDeTurno())) {
+            return;
+        }
+
+        // Si el objetivo quedó sin vidas, su eliminación ya descartará
+        // toda la mano. No hace falta un descarte adicional.
+        if (!sigueParticipando(objetivo)) {
+            return;
+        }
+
+        HabilidadAlCausarDanio habilidad =
+                habilidadesAlCausarDanio.get(
+                        habilidadesElegidas.get(atacante));
+
+        if (habilidad != null) {
+            habilidad.aplicar(
+                    contextoHabilidades,
+                    atacante,
+                    objetivo,
+                    danioAplicado);
+        }
+    }
+
     private int aplicarDanioDirecto(String objetivo, int cantidad) {
         // La represalia de Bully no activa beneficios de una Bola de nieve.
         // Sí permite salvarse mediante Lo recalentado de anoche.
@@ -2382,6 +2436,13 @@ public class Partida {
             }
         }
 
+        // El equipo ya resolvió su beneficio.
+        // Ahora consultamos las habilidades ofensivas permitidas.
+        aplicarHabilidadAlCausarDanio(
+                atacanteDeBola,
+                objetivo,
+                danioAplicado);
+
         // Después del posible robo se descarta el resto de la mano
         // y se comprueba el resultado de la eliminación.
         if (vidasRestantes == 0) {
@@ -2399,46 +2460,53 @@ public class Partida {
         }
 
         String objetivo = ataque.objetivo();
-
-        // Guardamos el jugador de turno antes de cualquier eliminación.
-        // Puede caer por una devolución o por la represalia de Bully.
         String jugadorDeTurno = getJugadorDeTurno();
 
-        // Conservamos el equipo antes del daño.
-        // Si su dueño muere, eliminarJugador lo retirará y descartará,
-        // pero su represalia todavía puede ejecutarse si el juego continúa.
-        Carta equipoAlRecibirDanio = equipamiento.getEquipoDe(objetivo);
+        // Conservamos el equipo para permitir su última represalia.
+        Carta equipoAlRecibirDanio =
+                equipamiento.getEquipoDe(objetivo);
 
-        // Identificamos al atacante de la bola para ejecutar sus beneficios
-        // antes de procesar una posible eliminación del objetivo.
-        int danioAplicado = aplicarDanio(objetivo, 1, ataque.atacante());
+        // Las eliminaciones conservan su orden interno.
+        // Sus mensajes se publican después del daño y sus represalias.
+        eventosDeEliminacionDiferidos = new ArrayList<>();
 
-        if (danioAplicado > 0
-                && fase == Fase.EN_JUEGO
-                && equipoAlRecibirDanio != null) {
+        try {
+            int danioAplicado = aplicarDanio(
+                    objetivo,
+                    1,
+                    ataque.atacante());
 
-            EfectoAlRecibirDanio efecto = efectosAlRecibirDanio.get(
-                    equipoAlRecibirDanio.tipo());
+            if (danioAplicado > 0
+                    && fase == Fase.EN_JUEGO
+                    && equipoAlRecibirDanio != null) {
 
-            if (efecto != null) {
-                // No exigimos que el dueño siga vivo.
-                // Sí exigimos que el primer daño no haya terminado la partida.
-                efecto.aplicar(
-                        contextoEfectos,
-                        objetivo,
-                        ataque.atacante());
+                EfectoAlRecibirDanio efecto =
+                        efectosAlRecibirDanio.get(
+                                equipoAlRecibirDanio.tipo());
+
+                if (efecto != null) {
+                    // Puede responder aunque su dueño haya sido eliminado,
+                    // siempre que la partida continúe.
+                    efecto.aplicar(
+                            contextoEfectos,
+                            objetivo,
+                            ataque.atacante());
+                }
             }
+        } finally {
+            // Mostramos las eliminaciones después de las represalias,
+            // respetando el orden en que ocurrieron.
+            eventosPendientes.addAll(eventosDeEliminacionDiferidos);
+            eventosDeEliminacionDiferidos = null;
         }
 
-        // Hubo un impacto, aunque Lo recalentado evitara el daño letal.
-        // Por eso no se habilita Doble entrega.
+        // Finalizamos esta bola antes de continuar el recorrido o el turno.
         cerrarAtaquePendiente(ResultadoBolaDeNieve.IMPACTO);
 
         if (fase == Fase.EN_JUEGO
                 && jugadorDeTurno != null
                 && !sigueParticipando(jugadorDeTurno)) {
 
-            // También cubre que Bully elimine al jugador de turno.
             avanzarTurno();
         }
     }
@@ -3020,25 +3088,40 @@ public class Partida {
     }
 
     private void eliminarJugador(String identificador) {
-        // Evitamos procesar dos veces la eliminación del mismo jugador.
+        // La eliminación se procesa inmediatamente y una sola vez.
         if (!roles.containsKey(identificador)
                 || !jugadoresEliminados.add(identificador)) {
             return;
         }
 
-        // Conservamos el rol y la habilidad para recuperar su información
-        // y determinar si comparte la victoria al terminar la partida.
         cancelarEleccionPendienteDe(identificador);
 
         vidasPorJugador.put(identificador, 0);
         descartarManoDe(identificador);
 
-        // También se descarta el equipo al eliminarse por daño o inactividad.
-        desequipar(identificador);
-        // El rol solo se hace público cuando el jugador queda eliminado.
-        registrarEvento(identificador,"queda eliminado. Su rol era " + roles.get(identificador).getNombre() + ".",null);
+        // Recordamos dónde comienzan los mensajes de limpieza y eliminación.
+        int inicioDeMensajes = eventosPendientes.size();
 
-        // Una eliminación puede decidir inmediatamente el resultado.
+        desequipar(identificador);
+
+        registrarEvento(
+                identificador,
+                "queda eliminado. Su rol era "
+                        + roles.get(identificador).getNombre() + ".",
+                null);
+
+        if (eventosDeEliminacionDiferidos != null) {
+            // Reservamos únicamente los mensajes recién generados.
+            // El estado real del jugador ya fue actualizado.
+            List<EventoActividad> mensajes = eventosPendientes.subList(
+                    inicioDeMensajes,
+                    eventosPendientes.size());
+
+            eventosDeEliminacionDiferidos.addAll(mensajes);
+            mensajes.clear();
+        }
+
+        // La victoria se comprueba ahora, aunque el mensaje se muestre después.
         evaluarResultado();
     }
 
