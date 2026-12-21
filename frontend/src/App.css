@@ -1,0 +1,259 @@
+/* La cabecera ocupa espacio real; la mesa nunca pasa por detrás de los jugadores. */
+.pantalla-juego {
+  --oro: #c6a467;
+  --crema: #f6e2b5;
+  --alto-superior: 200px;
+
+  display: grid;
+  grid-template-rows: var(--alto-superior) minmax(0, 1fr);
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  position: relative;
+  background: #101e20;
+}
+.zona-superior {
+  position: relative;
+  z-index: 50;
+  display: grid;
+  grid-template-columns: minmax(125px, 16%) minmax(0, 1fr);
+  gap: 18px;
+  padding: 12px 22px 0;
+  background: radial-gradient(ellipse at 50% 100%, #30423966, transparent 75%);
+}
+.marca-juego { align-self: center; }
+.marca-juego h1 {
+  color: var(--crema);
+  font: bold clamp(19px, 2.7cqw, 42px)/.98 Georgia, serif;
+  text-shadow: 0 2px 5px #000a;
+  margin: 6px 0 12px;
+}
+.marca-juego h1 span { display: block; font-size: .85em; }
+.subtitulo { margin: 0; color: #cfb17a; font-size: 8px; letter-spacing: .14em; }
+.insignia { background: #152b26; color: #dbcda5; border: 1px solid #9b8152; border-radius: 20px; padding: 4px 8px; font-size: 9px; cursor: pointer; }
+.informacion-partida { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) 29px; gap: 8px; }
+.fila-jugadores { display: grid; gap: 9px; min-height: 0; }
+.panel-jugador {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 6px 3px;
+  border: 1px solid #b39863;
+  border-radius: 12px 12px 8px 8px;
+  background: linear-gradient(155deg, #2b4d42, #13251e 75%);
+  box-shadow: inset 0 0 0 3px #111e1955, 0 3px 6px #0005;
+}
+.panel-jugador--activo { border-color: #ffd16c; box-shadow: 0 0 10px #e7b64a66, inset 0 0 0 2px #e7b64a33; }
+.avatar-jugador {
+  display: grid; place-items: center;
+  width: clamp(23px, 6cqh, 52px); height: clamp(23px, 6cqh, 52px);
+  border-radius: 50%; border: 1px solid #c5a36c66;
+  background: radial-gradient(circle at 35% 25%, #ba8d61, #664c38 80%);
+  color: #f8dfb3; font: bold clamp(16px, 3.6cqh, 30px) Georgia;
+}
+.nombre-jugador { font: bold clamp(11px, 2cqh, 18px) Georgia; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.vidas-jugador { color: #ff7777; font-size: clamp(11px, 2.5cqh, 21px); letter-spacing: 1px; line-height: 1; text-shadow: 0 2px 2px #0005; }
+.cartas-jugador { color: #eee0c0; font-size: clamp(9px, 1.7cqh, 14px); }
+.equipo-jugador { color: #bdcbbf; font-size: clamp(7px, 1.3cqh, 11px); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rol-publico { position: absolute; top: -6px; padding: 1px 5px; border-radius: 4px; background: #ead39f; color: #35291d; font-size: 9px; }
+.reloj-partida { padding: 0 13px; }
+.linea-horaria {
+  position: relative;
+  height: 3px;
+  margin-top: 2px;
+  background: #d8b86d;
+  box-shadow: 0 0 8px #d8b86d55;
+}
+
+.marca-horaria {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 9px;
+  background: #efcf88;
+}
+
+.marca-horaria small {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 600;
+  color: #f2dfb0;
+  white-space: nowrap;
+}
+
+.indicador-horario {
+  position: absolute;
+  top: -4px;
+  transform: translateX(-50%);
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff1c6;
+  border-radius: 50%;
+  background: #ffcf65;
+  box-shadow: 0 0 12px #ffc65caa;
+}
+
+.hora-partida {
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  padding: 2px 12px;
+  border: 1px solid #f4ce7b;
+  border-radius: 12px;
+  background: #26392a;
+  color: #fff0be;
+  font: bold 18px Georgia;
+  white-space: nowrap;
+  box-shadow: 0 0 12px #ffc65c55;
+}
+.zona-juego { position: relative; min-width: 0; min-height: 0; isolation: isolate; }
+.escena { position: absolute; inset: 0; touch-action: none; }
+.interfaz-mesa { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.interfaz-mesa > aside, .interfaz-mesa > button { pointer-events: auto; }
+/* La inspección queda libre de paneles; tocar fuera sigue llegando al lienzo. */
+.pantalla-juego--inspeccion .interfaz-mesa { visibility: hidden; }
+.panel-mesa {
+  border: 1px solid var(--oro); border-radius: 15px;
+  background: linear-gradient(140deg, #23342bec, #101e19f5);
+  box-shadow: inset 0 0 0 3px #9b7c3e30, 0 5px 18px #0005;
+  color: #eee1c7;
+}
+.panel-propio { position: absolute; left: 1.3%; bottom: 7%; width: 22%; padding: 12px; }
+.ficha-propia { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; }
+.retrato-propio { display: grid; place-items: center; flex-shrink: 0; width: clamp(28px, 5cqw, 80px); aspect-ratio: 1; border-radius: 50%; border: 1px solid #bf9c5f; background: linear-gradient(140deg, #ae7b4d, #4c3b30); font: bold clamp(20px, 3cqw, 44px) Georgia; }
+.ficha-propia h2 { margin: 0; color: var(--crema); font: bold clamp(14px, 2cqw, 28px) Georgia; }
+.vidas-propias { color: #ff7777; margin: 3px 0 6px; font-size: clamp(14px, 2cqw, 27px); letter-spacing: 1px; line-height: 1; }
+.rol-propio { display: inline-block; border: 1px solid #90794c; border-radius: 7px; padding: 3px 7px; font: bold clamp(9px, 1cqw, 15px) Georgia; color: var(--crema); }
+.recursos-propios { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; border-top: 1px solid #bea16b55; padding-top: 10px; }
+.ficha-habilidad { position: relative; min-width: 0; }
+.ficha-habilidad summary { display: grid; justify-items: center; cursor: pointer; border: 1px solid #83c8c3; border-radius: 8px; padding: 5px; font: bold clamp(11px, 1.3cqw, 18px) Georgia; color: #aee7e0; list-style: none; }
+.ficha-habilidad summary::-webkit-details-marker { display: none; }
+.ficha-habilidad summary span { font: 25px Georgia; }
+.ficha-habilidad p { position: absolute; bottom: 100%; left: 0; width: min(260px, 70cqw); margin: 0 0 8px; padding: 12px; font-size: 13px; background: #15291f; border: 1px solid var(--oro); border-radius: 8px; z-index: 5; }
+.ficha-equipo { display: flex; flex-direction: column; justify-content: center; gap: 6px; font-size: clamp(9px, 1cqw, 14px); text-align: center; }
+.ficha-equipo > span { font-size: .85em; color: #bcaa82; text-transform: uppercase; letter-spacing: .08em; }
+.panel-actividad { position: absolute; top: 8%; right: 1.3%; width: 22%; height: 43%; display: flex; flex-direction: column; padding: 13px; }
+.panel-actividad h2 { font: bold clamp(11px, 1.5cqw, 22px) Georgia; text-transform: uppercase; margin: 0 0 8px; color: var(--crema); white-space: nowrap; }
+.panel-actividad h2 span { margin-right: 6px; }
+.mensajes-actividad { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; padding: 0 8px; margin: 0 0 8px; border: 1px solid #c4ad7844; border-radius: 8px; scrollbar-width: thin; scrollbar-color: #9d8750 transparent; }
+.mensajes-actividad li { padding: 8px 0; border-bottom: 1px solid #c4ad7833; font-size: clamp(10px, 1.15cqw, 16px); }
+.mensajes-actividad li:last-child { border: none; }
+.evento-sistema { font-style: italic; color: #d7d8c9; }
+.formulario-actividad { display: flex; border: 1px solid #a28c5c; background: #f1dcac0c; border-radius: 8px; min-height: 32px; }
+.formulario-actividad input { width: 0; flex: 1; border: 0; padding: 6px; color: #fff0d1; background: transparent; font: inherit; font-size: clamp(10px, 1cqw, 14px); }
+.formulario-actividad input::placeholder { color: #cbbfa5; }
+.formulario-actividad button { border: 0; background: transparent; color: #f0d598; cursor: pointer; padding: 4px 8px; }
+.formulario-actividad button:disabled { opacity: .4; cursor: default; }
+/* Zona central de acciones sobre el tablero de 1600 × 900. */
+.aviso-accion {
+  position: absolute;
+  top: 225px;
+  left: 420px;
+  width: 760px;
+  text-align: center;
+}
+.estandarte-accion { border: 1px solid #e7be73; border-radius: 18px 7px; background: linear-gradient(#842f28, #4e191a); padding: 10px 14px 14px; box-shadow: inset 0 0 0 3px #e4b26a33, 0 4px 14px #0005; }
+.estandarte-accion h2 { margin: 0 0 2px; font: bold italic clamp(20px, 3.3cqw, 45px)/1 Georgia; text-transform: uppercase; color: #ffe7a7; }
+.estandarte-accion p { margin: 0; font-size: clamp(11px, 1.45cqw, 21px); color: #fae7c6; }
+.tiempo-accion { display: inline-block; margin-top: -4px; position: relative; padding: 2px 15px; color: #ffe9b1; font: bold clamp(17px, 2.3cqw, 32px) Georgia; border: 1px solid #d1ad64; border-radius: 20px; background: #1c3026; box-shadow: 0 3px 10px #0005; }
+.boton-recibir { position: absolute; right: 1.3%; bottom: 11%; width: 22%; border: 2px solid #d6ae68; outline: 1px solid #6d2624; outline-offset: 3px; border-radius: 14px 5px; background: linear-gradient(#852e29, #541817); color: #ffebcb; padding: 15px 8px; font: bold clamp(16px, 2cqw, 30px) Georgia; text-transform: uppercase; cursor: pointer; box-shadow: 0 0 15px #bc39394d, inset 0 0 0 3px #e1aa5730; }
+.boton-recibir:hover { background: #92382e; }
+.barra-inferior { position: absolute; bottom: 0; left: 25%; width: 50%; padding: 3px 0; text-align: center; font-size: 10px; color: #c8c5a8; z-index: 40; pointer-events: none; }
+.solo-lectores { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Los controles conservan su tamaño al ampliar la carta. */
+.cerrar-carta,
+.usar-carta {
+  position: relative;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  border: 1px solid #e5c381;
+  color: #fff4dd;
+}
+
+.cerrar-carta {
+  width: 23px;
+  height: 23px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: #742c35;
+
+  /* Ocultamos el símbolo original y dibujamos una cruz centrada. */
+  font-size: 0;
+}
+
+.cerrar-carta::before,
+.cerrar-carta::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: #fff4dd;
+}
+
+.cerrar-carta::before {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.cerrar-carta::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.usar-carta {
+  min-width: 90px;
+  min-height: 32px;
+  padding: 7px 14px;
+  border-radius: 7px;
+  background: #215b49;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.cerrar-carta:hover {
+  background: #973846;
+}
+
+.usar-carta:hover {
+  background: #307b62;
+}
+
+.usar-carta:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  background: #35453e;
+}
+
+/* Espacio real disponible en el navegador. */
+.ventana-juego {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: #080f10;
+}
+
+/* Tablero de diseño que escala completo. */
+.lienzo-adaptable {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center;
+  container-type: size;
+}
