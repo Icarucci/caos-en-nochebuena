@@ -1,33 +1,34 @@
 package com.icarucci.caosennochebuena.modelo;
 
 import java.time.Duration;
+import java.util.Objects;
 import java.util.UUID;
 
-// Cada partida tendrá su propio combate.
-// Esta clase administra la espera de una bola y sus devoluciones.
-//
-// Partida coordina su uso dentro de sus métodos synchronized:
-// no agregamos un segundo bloqueo independiente.
+// Partida coordina estas operaciones dentro de sus métodos synchronized.
 public final class Combate {
 
-    // Con defensa propia, el objetivo dispone de un minuto.
     private static final long DURACION_RESPUESTA_NANOS =
             Duration.ofMinutes(1).toNanos();
 
-    // Sin defensa propia, dejamos cinco segundos para una posible ayuda.
     private static final long DURACION_AYUDA_NANOS =
             Duration.ofSeconds(5).toNanos();
 
     private AtaquePendiente ataquePendiente;
+
+    // Se conserva durante toda la cadena de devoluciones.
+    private OrigenBolaDeNieve origen;
 
     public boolean hayAtaquePendiente() {
         return ataquePendiente != null;
     }
 
     public AtaquePendiente getAtaquePendiente() {
-        // AtaquePendiente es un record inmutable:
-        // consultarlo no permite cambiar sus datos.
         return ataquePendiente;
+    }
+
+    public OrigenBolaDeNieve getOrigen() {
+        // Sin ataque pendiente no hay un origen activo.
+        return origen;
     }
 
     public void abrirAtaque(
@@ -35,12 +36,44 @@ public final class Combate {
             String objetivo,
             boolean tieneDefensaPropia) {
 
+        // Las llamadas existentes siguen funcionando.
+        // Una devolución conserva el origen del ataque anterior.
+        OrigenBolaDeNieve origenConservado =
+                ataquePendiente == null
+                        ? OrigenBolaDeNieve.DESDE_LA_MANO
+                        : origen;
+
+        abrirAtaque(
+                atacante,
+                objetivo,
+                tieneDefensaPropia,
+                origenConservado);
+    }
+
+    public void abrirAtaque(
+            String atacante,
+            String objetivo,
+            boolean tieneDefensaPropia,
+            OrigenBolaDeNieve origenSolicitado) {
+
+        Objects.requireNonNull(atacante);
+        Objects.requireNonNull(objetivo);
+        Objects.requireNonNull(origenSolicitado);
+
+        // Una devolución puede cambiar los participantes,
+        // pero no convertir una bola de habilidad en una bola normal.
+        if (ataquePendiente != null && origen != origenSolicitado) {
+            throw new IllegalStateException(
+                    "No se puede cambiar el origen de un ataque pendiente");
+        }
+
         long duracion = tieneDefensaPropia
                 ? DURACION_RESPUESTA_NANOS
                 : DURACION_AYUDA_NANOS;
 
-        // Tanto el lanzamiento como cada devolución generan
-        // un identificador y un plazo de respuesta nuevos.
+        origen = origenSolicitado;
+
+        // Cada recepción tiene su propio identificador y plazo.
         ataquePendiente = new AtaquePendiente(
                 UUID.randomUUID().toString(),
                 atacante,
@@ -50,12 +83,11 @@ public final class Combate {
     }
 
     public void cerrarAtaque() {
-        // Recuperar el reloj del turno será responsabilidad de Partida.
         ataquePendiente = null;
+        origen = null;
     }
 
     public boolean vencioRespuesta() {
-        // Sin ataque no existe una respuesta pendiente que pueda vencer.
         return ataquePendiente != null
                 && System.nanoTime()
                         - ataquePendiente.vencimientoRespuesta() >= 0;
@@ -73,8 +105,6 @@ public final class Combate {
             return 0;
         }
 
-        // Redondeamos hacia arriba para mostrar el segundo completo
-        // al comenzar y evitar que el contador llegue a cero antes de tiempo.
         long segundoEnNanos = Duration.ofSeconds(1).toNanos();
 
         return (int) (

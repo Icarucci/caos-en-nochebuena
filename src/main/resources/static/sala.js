@@ -62,7 +62,10 @@ let guerrasDisponibles = new Set();
 // Apagones propios que el servidor permite utilizar en el ataque actual.
 let apagonesDisponibles = new Set();
 
-
+// Información privada de activación recibida del servidor.
+let habilidadActivable = null;
+let panelHabilidadAbierto = false;
+let solicitudHabilidadEnviada = false;
 let cartasPoloDisponibles = new Set();
 let vidasPorNombre = new Map();
 let ataqueActual = null;
@@ -108,6 +111,7 @@ function borrarAccesosDeSala(codigo) {
 
 function mostrarResultadoPartida(resultado, gano) {
   partidaFinalizada = true;
+  limpiarHabilidadEnPantalla();
   // Cerramos la elección antes de abrir el cartel de resultado.
   limpiarEleccionEnPantalla();
   amigosInvisiblesDisponibles.clear();
@@ -131,7 +135,7 @@ function mostrarResultadoPartida(resultado, gano) {
   porId("confirmar-rol").hidden = true;
   porId("seleccion-habilidad").hidden = true;
   porId("controles-turno").hidden = true;
-  porId("terminar-turno").disabled = true;
+    porId("terminar-turno").disabled = true;
   panelRecuperar.hidden = true;
 
   porId("mano-propia")
@@ -330,6 +334,7 @@ porId("reconectar").addEventListener("click", () => conectar(jugador, "reconecta
 porId("abandonar").addEventListener("click", () => conectar(jugador, "abandonar"));
 
 function conectar(sesion, accion) {
+  limpiarHabilidadEnPantalla();
   // Recordamos el asiento anterior antes de reemplazar al jugador actual.
   const sesionAnterior = jugador;
   jugador = sesion;
@@ -420,6 +425,48 @@ function conectar(sesion, accion) {
     }
 
     const mensaje = evento.data;
+    if (mensaje.startsWith("habilidad-activable:")) {
+      if (mensaje === "habilidad-activable:ninguna") {
+        limpiarHabilidadEnPantalla();
+        return;
+      }
+
+      const [
+        identificador,
+        nombre,
+        turno,
+        puedeUsarse,
+        requiereObjetivo,
+        ...objetivos
+      ] = mensaje.slice("habilidad-activable:".length).split("\n");
+
+      const numeroDeTurno = Number(turno);
+
+      // No conservamos abierto un panel de otra habilidad o de otro turno.
+      if (habilidadActivable?.identificador !== identificador
+          || habilidadActivable?.numeroDeTurno !== numeroDeTurno) {
+        panelHabilidadAbierto = false;
+      }
+
+      habilidadActivable = {
+        identificador,
+        nombre,
+        numeroDeTurno,
+        puedeUsarse: puedeUsarse === "true",
+        requiereObjetivo: requiereObjetivo === "true",
+        objetivos: objetivos.filter((objetivo) => objetivo !== ""),
+      };
+
+      // El servidor devuelve los permisos reales después de cada solicitud.
+      solicitudHabilidadEnviada = false;
+
+      if (!habilidadActivable.puedeUsarse) {
+        panelHabilidadAbierto = false;
+      }
+
+      actualizarControlesHabilidad();
+      return;
+    }
     if (mensaje.startsWith("roles-revelados:")) {
       const texto = mensaje.slice("roles-revelados:".length);
       const datos = texto === "" ? [] : texto.split("\n");
@@ -1313,6 +1360,7 @@ function conectar(sesion, accion) {
     }
 
     socket = null;
+    limpiarHabilidadEnPantalla();
     limpiarEleccionEnPantalla();
     amigosInvisiblesDisponibles.clear();
     actualizarControlesAcciones();
@@ -1963,7 +2011,76 @@ function actualizarOpciones(selector, opciones) {
   }
 }
 
+function actualizarControlesHabilidad() {
+  const conectado = socket?.readyState === WebSocket.OPEN;
+
+  const visible =
+    habilidadActivable !== null
+    && faseActual === "EN_JUEGO"
+    && !partidaFinalizada;
+
+  const botonAbrir = porId("abrir-habilidad");
+  const panel = porId("controles-habilidad");
+  const selector = porId("objetivo-habilidad");
+  const botonUsar = porId("usar-habilidad");
+
+  // Mostramos la acción solo cuando el servidor permite utilizarla.
+  const mostrarAccion =
+    visible
+    && conectado
+    && habilidadActivable?.puedeUsarse === true
+    && !solicitudHabilidadEnviada;
+
+  botonAbrir.hidden = !mostrarAccion;
+  botonAbrir.disabled = !visible || !conectado;
+  botonAbrir.textContent = habilidadActivable?.nombre ?? "Habilidad";
+
+  botonAbrir.setAttribute(
+    "aria-expanded",
+    String(visible && panelHabilidadAbierto)
+  );
+
+  panel.hidden = !mostrarAccion || !panelHabilidadAbierto;
+
+  const requiereObjetivo =
+    habilidadActivable?.requiereObjetivo ?? false;
+
+  porId("etiqueta-objetivo-habilidad").hidden = !requiereObjetivo;
+  selector.hidden = !requiereObjetivo;
+
+  // Conservamos la selección si el servidor mantiene las mismas opciones.
+  actualizarOpciones(
+    selector,
+    (habilidadActivable?.objetivos ?? [])
+      .map((nombre) => [nombre, nombre])
+  );
+
+  const puedeUsar =
+    visible
+    && conectado
+    && habilidadActivable.puedeUsarse
+    && !solicitudHabilidadEnviada
+    && ataqueActual === null
+    && eleccionActual === null
+    && !jugadoresEliminados.includes(jugador?.nombre);
+
+  selector.disabled = !puedeUsar;
+
+  botonUsar.disabled =
+    !puedeUsar
+    || (requiereObjetivo && !selector.value);
+}
+
+function limpiarHabilidadEnPantalla() {
+  habilidadActivable = null;
+  panelHabilidadAbierto = false;
+  solicitudHabilidadEnviada = false;
+
+  actualizarControlesHabilidad();
+}
+
 function actualizarControlesCombate() {
+  actualizarControlesHabilidad();
   const conectado = socket?.readyState === WebSocket.OPEN;
   const enJuego = conectado && faseActual === "EN_JUEGO";
 
@@ -2075,7 +2192,51 @@ function enviar(mensaje) {
 porId("confirmar-rol").addEventListener("click", () => {
   enviar("confirmar-rol");
 });
+porId("abrir-habilidad").addEventListener("click", () => {
+    if (porId("abrir-habilidad").disabled) {
+      return;
+    }
 
+    panelHabilidadAbierto = !panelHabilidadAbierto;
+    actualizarControlesHabilidad();
+  });
+
+  porId("objetivo-habilidad").addEventListener(
+    "change",
+    actualizarControlesHabilidad
+  );
+
+  porId("usar-habilidad").addEventListener("click", () => {
+    if (porId("usar-habilidad").disabled || !habilidadActivable) {
+      return;
+    }
+
+    const habilidad = habilidadActivable;
+
+    const objetivo = habilidad.requiereObjetivo
+      ? porId("objetivo-habilidad").value
+      : "";
+
+    if (habilidad.requiereObjetivo && !objetivo) {
+      return;
+    }
+
+    solicitudHabilidadEnviada = true;
+    actualizarControlesHabilidad();
+
+    const solicitud =
+      `usar-habilidad:${habilidad.identificador}\n`
+      + `${habilidad.numeroDeTurno}\n`
+      + objetivo;
+
+    if (!enviar(solicitud)) {
+      solicitudHabilidadEnviada = false;
+      actualizarControlesHabilidad();
+    }
+
+    // No descontamos usos ni retiramos el equipo desde JavaScript.
+    // Esperamos la resolución del servidor.
+  });
 porId("terminar-turno").addEventListener("click", () => {
   if (porId("terminar-turno").disabled) {
     return;

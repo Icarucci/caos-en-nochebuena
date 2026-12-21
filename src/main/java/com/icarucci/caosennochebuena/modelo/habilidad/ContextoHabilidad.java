@@ -1,6 +1,7 @@
 package com.icarucci.caosennochebuena.modelo.habilidad;
 
 import java.util.List;
+import com.icarucci.caosennochebuena.modelo.Carta;
 
 // Operaciones que las habilidades pueden solicitar a Partida.
 // No expone las colecciones internas del juego.
@@ -35,4 +36,21 @@ public interface ContextoHabilidad {
     // Descarta una carta aleatoria de la mano del objetivo.
     // Devuelve false si no tiene una carta disponible.
     boolean descartarCartaAlAzar(String objetivo);
+
+    // Consulta el equipo activo sin permitir modificar la zona.
+    // Devuelve null cuando el jugador no tiene equipo.
+    Carta getEquipoDe(String jugador);
+
+    // Abre una bola generada por la habilidad del jugador.
+    // Conserva el recurso hasta que finalice toda la cadena.
+    void abrirAtaqueDeHabilidad(
+            String jugador,
+            String objetivo,
+            Carta recursoComprometido);
+
+    // Descarta únicamente el ejemplar indicado si continúa equipado.
+    // Evita descartar dos veces una carta o retirar otro equipo.
+    boolean descartarEquipoSiCoincide(
+            String jugador,
+            String identificadorEquipo);
 }

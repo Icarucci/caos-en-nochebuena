@@ -21,9 +21,11 @@ public enum Habilidad {
 
     EL_MEAN_MACHINE(
             "El Mean Machine",
-            "Si una Bola de nieve que lanzaste desde tu mano "
-                    + "le quita una vida a otro jugador, podés enviar "
-                    + "su equipo al descarte."),
+						"Una vez en tu turno, podés atacar a otro jugador "
+										+ "utilizando tu equipo activo como una Bola de nieve. "
+										+ "Puede esquivarse o devolverse. Al terminar la secuencia, "
+										+ "tu equipo se descarta, aunque el ataque sea cancelado. "
+										+ "No consume una carta ni el lanzamiento normal."),
 
     ZAFARONI(
             "Zafaroni",

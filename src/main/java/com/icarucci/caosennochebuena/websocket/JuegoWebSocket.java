@@ -297,6 +297,65 @@ public class JuegoWebSocket extends TextWebSocketHandler {
             Partida partida = registroSalas.partidaDe(codigoSala);
             String identificador = buscarIdentificador(origen);
 
+        if (texto.startsWith("usar-habilidad:")) {
+        // Tres líneas: habilidad, turno y nombre del objetivo.
+        // La tercera línea queda vacía para habilidades sin objetivo.
+        String[] datos = texto.substring("usar-habilidad:".length())
+                .split("\n", -1);
+
+        if (datos.length != 3) {
+            enviarEstadoPreparacion(identificador, jugador);
+            return;
+        }
+
+        Habilidad habilidadSolicitada;
+        int turnoEsperado;
+
+        try {
+            habilidadSolicitada = Habilidad.valueOf(datos[0]);
+            turnoEsperado = Integer.parseInt(datos[1]);
+        } catch (IllegalArgumentException error) {
+            enviarEstadoPreparacion(identificador, jugador);
+            return;
+        }
+
+        String objetivo = null;
+
+        if (!datos[2].isEmpty()) {
+            // Resolvemos el nombre únicamente dentro de esta sala.
+            // El autor de la solicitud siempre proviene de la conexión.
+            objetivo = jugadores.entrySet().stream()
+                    .filter(entrada ->
+                            codigoSala.equals(
+                                    entrada.getValue().codigoSala())
+                            && datos[2].equals(
+                                    entrada.getValue().nombre()))
+                    .map(Map.Entry::getKey)
+                    .findFirst()
+                    .orElse(null);
+
+            if (objetivo == null) {
+                enviarEstadoPreparacion(identificador, jugador);
+                return;
+            }
+        }
+
+        if (partida.usarHabilidad(
+                identificador,
+                habilidadSolicitada,
+                turnoEsperado,
+                objetivo)) {
+
+            // Todos reciben el ataque y los cambios públicos.
+            avisarPreparacionSala(codigoSala);
+        } else {
+            // Una solicitud inválida no consume la activación.
+            enviarEstadoPreparacion(identificador, jugador);
+        }
+
+        return;
+    }    
+
             if (texto.startsWith("usar-apagon-navideno:")) {
                 // Dos líneas: carta propia y ataque que se quiere cancelar.
                 String[] datos = texto
@@ -1137,12 +1196,46 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         enviar(jugador, "eleccion:" + String.join("\n", datos));
     }
 
+    private void enviarEstadoHabilidad(
+            String identificador,
+            Jugador jugador,
+            Partida partida) {
+
+        var estadoHabilidad =
+                partida.getEstadoHabilidadActivable(identificador);
+
+        if (estadoHabilidad == null) {
+            enviar(jugador, "habilidad-activable:ninguna");
+            return;
+        }
+
+        // Convertimos los identificadores internos en nombres públicos.
+        String objetivos = estadoHabilidad.objetivos().stream()
+                .map(jugadores::get)
+                .filter(java.util.Objects::nonNull)
+                .filter(objetivo ->
+                        jugador.codigoSala().equals(objetivo.codigoSala()))
+                .map(Jugador::nombre)
+                .collect(java.util.stream.Collectors.joining("\n"));
+
+        // Cinco datos de cabecera y luego los nombres de los objetivos.
+        enviar(jugador, "habilidad-activable:"
+                + estadoHabilidad.habilidad().name() + "\n"
+                + estadoHabilidad.habilidad().getNombre() + "\n"
+                + estadoHabilidad.numeroDeTurno() + "\n"
+                + estadoHabilidad.puedeUsarse() + "\n"
+                + estadoHabilidad.requiereObjetivo() + "\n"
+                + objetivos);
+    }
+
     private void enviarEstadoCombate(String identificador, Jugador jugador) {
         Partida partida = registroSalas.partidaDe(jugador.codigoSala());
 
         if (partida == null) {
             return;
         }
+        // Actualiza los permisos y los recupera al reconectarse.
+        enviarEstadoHabilidad(identificador, jugador, partida);
 
         // Recupera la elección al reconectar y actualiza sus etapas.
         enviarEstadoEleccion(identificador, jugador, partida);

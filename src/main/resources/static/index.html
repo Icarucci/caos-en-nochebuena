@@ -74,6 +74,25 @@
           <h3>Elegí tu habilidad</h3>
           <div id="opciones-habilidad"></div>
           <p id="habilidad-confirmada" role="status"></p>
+          <!-- Solo aparece cuando la habilidad tiene una activación voluntaria. -->
+          <button id="abrir-habilidad" type="button"
+                  aria-expanded="false"
+                  aria-controls="controles-habilidad"
+                  hidden disabled>
+            Habilidad
+          </button>
+
+          <div id="controles-habilidad" hidden>
+            <label id="etiqueta-objetivo-habilidad" for="objetivo-habilidad">
+              Objetivo
+            </label>
+
+            <select id="objetivo-habilidad" disabled></select>
+
+            <button id="usar-habilidad" type="button" disabled>
+              Usar habilidad
+            </button>
+          </div>
         </section>
       </section>
       <!-- Informa la eliminación sin ocultar el resto de la partida. -->

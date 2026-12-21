@@ -51,6 +51,8 @@ import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadAlUsarComida;
 import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadElAngurriento;
 import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadAlCausarDanio;
 import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadElBruto;
+import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadActivable;
+import com.icarucci.caosennochebuena.modelo.habilidad.HabilidadElMeanMachine;
 
 
 public class Partida {
@@ -98,6 +100,10 @@ public class Partida {
     private long vencimientoDelTurno;
     // Cada partida administra sus ataques mediante su propio Combate.
     private final Combate combate = new Combate();
+
+    // Conserva la activación original durante las defensas y devoluciones.
+    private AtaqueDeHabilidadPendiente ataqueDeHabilidadPendiente;
+
     // Conserva las cartas reservadas y el progreso de una elección.
     // Solo puede existir una elección activa a la vez.
     private EleccionPendiente eleccionPendiente;
@@ -192,6 +198,13 @@ public class Partida {
             habilidadesAlCausarDanio = Map.of(
                     Habilidad.EL_BRUTO,
                     new HabilidadElBruto());
+
+    // Registro de habilidades que pueden activarse voluntariamente.
+    // Habilidades disponibles mediante la acción «Usar habilidad».
+    private final Map<Habilidad, HabilidadActivable>
+            habilidadesActivables = Map.of(
+                    Habilidad.EL_MEAN_MACHINE,
+                    new HabilidadElMeanMachine());
 
     // Las habilidades solicitan operaciones; Partida modifica el estado.
     private final ContextoHabilidad contextoHabilidades =
@@ -293,6 +306,71 @@ public class Partida {
             // Reutilizamos la operación existente y su registro de actividad.
             return Partida.this.descartarCartaAlAzar(objetivo);
         }
+        @Override
+        public Carta getEquipoDe(String jugador) {
+            // Carta es inmutable; consultar el ejemplar no permite moverlo.
+            return equipamiento.getEquipoDe(jugador);
+        }
+        @Override
+        public void abrirAtaqueDeHabilidad(
+                String jugador,
+                String objetivo,
+                Carta recursoComprometido) {
+
+            Habilidad habilidad = habilidadesElegidas.get(jugador);
+
+            if (fase != Fase.EN_JUEGO
+                    || hayAccionPendiente()
+                    || ataqueDeHabilidadPendiente != null
+                    || !sigueParticipando(jugador)
+                    || !sigueParticipando(objetivo)
+                    || jugador.equals(objetivo)
+                    || !jugador.equals(getJugadorDeTurno())
+                    || habilidad == null
+                    || !habilidadesActivables.containsKey(habilidad)
+                    || !habilidadesUsadasEnTurno.contains(jugador)) {
+
+                throw new IllegalStateException(
+                        "No se puede iniciar el ataque de habilidad");
+            }
+
+            AtaqueDeHabilidadPendiente activacion =
+                    new AtaqueDeHabilidadPendiente(
+                            jugador,
+                            habilidad,
+                            recursoComprometido);
+
+            // Conservamos el tiempo restante, igual que con una bola normal.
+            pausarRelojDeTurno();
+
+            combate.abrirAtaque(
+                    jugador,
+                    objetivo,
+                    tieneDefensaDisponible(objetivo),
+                    OrigenBolaDeNieve.HABILIDAD);
+
+            ataqueDeHabilidadPendiente = activacion;
+
+            // No modificamos bolasLanzadasEnTurno ni segundaBolaHabilitada.
+        }
+
+        @Override
+        public boolean descartarEquipoSiCoincide(
+                String jugador,
+                String identificadorEquipo) {
+
+            Carta equipoActual = equipamiento.getEquipoDe(jugador);
+
+            if (equipoActual == null
+                    || !equipoActual.identificador()
+                            .equals(identificadorEquipo)) {
+                return false;
+            }
+
+            // La limpieza también debe funcionar si terminó la partida.
+            return Partida.this.desequipar(jugador);
+        }
+
     };
 
     // Adaptador privado entre los efectos y el estado de esta partida.
@@ -301,14 +379,23 @@ public class Partida {
 
                 @Override
                 public void abrirAtaque(String atacante, String objetivo) {
-                    // Partida conoce la mano del objetivo y consulta
-                    // si dispone de alguna defensa implementada.
-                    //
-                    // Combate crea el ataque y determina su plazo.
+                    OrigenBolaDeNieve origen;
+
+                    if (combate.hayAtaquePendiente()) {
+                        // Es una devolución: conservamos el origen de la cadena.
+                        origen = combate.getOrigen();
+                    } else {
+                        // Los recorridos generan bolas independientes de las de la mano.
+                        origen = recorridoPendiente != null
+                                ? OrigenBolaDeNieve.RECORRIDO
+                                : OrigenBolaDeNieve.DESDE_LA_MANO;
+                    }
+
                     combate.abrirAtaque(
                             atacante,
                             objetivo,
-                            tieneDefensaDisponible(objetivo));
+                            tieneDefensaDisponible(objetivo),
+                            origen);
                 }
 
                 @Override
@@ -2345,6 +2432,7 @@ public class Partida {
         // Solo admitimos daño efectivo de una bola del turno propio.
         // Los recorridos, incluida Guerra de nieve, quedan excluidos.
         if (fase != Fase.EN_JUEGO
+                || combate.getOrigen() != OrigenBolaDeNieve.DESDE_LA_MANO
                 || recorridoPendiente != null
                 || danioAplicado <= 0
                 || bolasLanzadasEnTurno <= 0
@@ -2626,10 +2714,38 @@ public class Partida {
                 motivo);
     }
 
+    private void finalizarAtaqueDeHabilidad(
+    ResultadoBolaDeNieve resultadoBola) {
+
+        if (ataqueDeHabilidadPendiente == null) {
+            return;
+        }
+
+        AtaqueDeHabilidadPendiente activacion =
+                ataqueDeHabilidadPendiente;
+
+        // Liberamos primero la activación para no finalizarla dos veces.
+        ataqueDeHabilidadPendiente = null;
+
+        HabilidadActivable habilidad =
+                habilidadesActivables.get(activacion.habilidad());
+
+        if (habilidad != null) {
+            habilidad.finalizarAtaque(
+                    contextoHabilidades,
+                    activacion.iniciador(),
+                    activacion.recursoComprometido(),
+                    resultadoBola);
+        }
+    }
+
     private void cancelarAtaqueSinContinuar() {
         if (!combate.hayAtaquePendiente()) {
             return;
         }
+
+        // Apagón también consume el recurso comprometido.
+        finalizarAtaqueDeHabilidad(ResultadoBolaDeNieve.CANCELADA);
 
         // No usamos cerrarAtaquePendiente:
         // ese método podría iniciar el siguiente ataque del recorrido.
@@ -2667,6 +2783,12 @@ public class Partida {
             return;
         }
 
+        // Conservamos el origen antes de limpiar el combate.
+        OrigenBolaDeNieve origenFinalizado = combate.getOrigen();
+
+        // Las devoluciones ya terminaron: resolvemos el recurso comprometido.
+        finalizarAtaqueDeHabilidad(resultadoBola);
+
         combate.cerrarAtaque();
 
         if (recorridoPendiente != null) {
@@ -2683,7 +2805,9 @@ public class Partida {
 
             String jugadorDeTurno = getJugadorDeTurno();
 
-            if (sigueParticipando(jugadorDeTurno)) {
+            // Doble entrega solo considera bolas lanzadas desde la mano.
+            if (origenFinalizado == OrigenBolaDeNieve.DESDE_LA_MANO
+                    && sigueParticipando(jugadorDeTurno)) {
                 Carta equipo =
                         equipamiento.getEquipoDe(jugadorDeTurno);
 
@@ -2703,6 +2827,148 @@ public class Partida {
         }
 
         tiempoDeTurnoPausado = 0;
+    }
+
+    private HabilidadActivable buscarHabilidadActivable(String jugador) {
+        // Condiciones generales compartidas por las habilidades
+        // voluntarias que se utilizan durante el turno propio.
+        if (fase != Fase.EN_JUEGO
+                || hayAccionPendiente()
+                || !sigueParticipando(jugador)
+                || !jugador.equals(getJugadorDeTurno())
+                || habilidadesUsadasEnTurno.contains(jugador)
+                || System.nanoTime() - vencimientoDelTurno >= 0) {
+            return null;
+        }
+
+        Habilidad elegida = habilidadesElegidas.get(jugador);
+
+        if (elegida == null) {
+            return null;
+        }
+
+        HabilidadActivable habilidad = habilidadesActivables.get(elegida);
+
+        // Cada implementación comprueba sus requisitos particulares.
+        // Por ejemplo: tener un equipo activo.
+        if (habilidad == null
+                || !habilidad.puedeUsarse(contextoHabilidades, jugador)) {
+            return null;
+        }
+
+        return habilidad;
+    }
+
+    public synchronized boolean puedeUsarHabilidad(String jugador) {
+        HabilidadActivable habilidad =
+                buscarHabilidadActivable(jugador);
+
+        if (habilidad == null) {
+            return false;
+        }
+
+        // Una habilidad que exige objetivo necesita al menos uno válido.
+        return !habilidad.requiereObjetivo()
+                || !habilidad.getObjetivosDisponibles(
+                        contextoHabilidades, jugador).isEmpty();
+    }
+
+    public synchronized List<String> getObjetivosDeHabilidad(String jugador) {
+        HabilidadActivable habilidad =
+                buscarHabilidadActivable(jugador);
+
+        if (habilidad == null || !habilidad.requiereObjetivo()) {
+            return List.of();
+        }
+
+        // No exponemos una colección modificable.
+        return List.copyOf(
+                habilidad.getObjetivosDisponibles(
+                        contextoHabilidades, jugador));
+    }
+
+    // Información para presentar los controles de la habilidad propia.
+    // No incluye cartas privadas ni identificadores de acceso ajenos
+    // que deban enviarse directamente al navegador.
+    public record EstadoHabilidadActivable(
+            Habilidad habilidad,
+            int numeroDeTurno,
+            boolean puedeUsarse,
+            boolean requiereObjetivo,
+            List<String> objetivos) {
+
+        public EstadoHabilidadActivable {
+            objetivos = List.copyOf(objetivos);
+        }
+    }
+
+    public synchronized EstadoHabilidadActivable getEstadoHabilidadActivable(
+            String jugador) {
+
+        if (fase != Fase.EN_JUEGO) {
+            return null;
+        }
+
+        Habilidad elegida = habilidadesElegidas.get(jugador);
+
+        HabilidadActivable habilidad = elegida == null
+                ? null
+                : habilidadesActivables.get(elegida);
+
+        if (habilidad == null) {
+            return null;
+        }
+
+        return new EstadoHabilidadActivable(
+                elegida,
+                numeroDeTurno,
+                puedeUsarHabilidad(jugador),
+                habilidad.requiereObjetivo(),
+                getObjetivosDeHabilidad(jugador));
+    }
+
+    public synchronized boolean usarHabilidad(
+            String jugador,
+            Habilidad habilidadSolicitada,
+            int turnoEsperado,
+            String objetivo) {
+
+        // Rechazamos solicitudes de otra habilidad o de un turno anterior.
+        if (habilidadSolicitada == null
+                || habilidadSolicitada != habilidadesElegidas.get(jugador)
+                || turnoEsperado != numeroDeTurno) {
+            return false;
+        }
+
+        HabilidadActivable habilidad =
+                buscarHabilidadActivable(jugador);
+
+        if (habilidad == null) {
+            return false;
+        }
+
+        if (habilidad.requiereObjetivo()) {
+            // La selección del navegador no otorga permisos:
+            // comprobamos nuevamente el objetivo en el servidor.
+            if (objetivo == null
+                    || !habilidad.getObjetivosDisponibles(
+                            contextoHabilidades, jugador).contains(objetivo)) {
+                return false;
+            }
+        } else if (objetivo != null) {
+            // Una habilidad sin objetivo no acepta un destinatario agregado.
+            return false;
+        }
+
+        // Consumimos el uso solo después de validar toda la solicitud.
+        // Las habilidades activables no deben registrarlo nuevamente
+        // dentro de su método aplicar.
+        if (!contextoHabilidades.registrarUsoUnicoEnTurno(jugador)) {
+            return false;
+        }
+
+        habilidad.aplicar(contextoHabilidades, jugador, objetivo);
+        return true;
     }
 
     public synchronized boolean puedeLanzarBolaDeNieve(String identificador) {
@@ -3074,6 +3340,9 @@ public class Partida {
 
         if (resultado != ResultadoPartida.EN_CURSO) {
             fase = Fase.TERMINADA;
+
+            // Una partida finalizada también concluye la activación pendiente.
+            finalizarAtaqueDeHabilidad(ResultadoBolaDeNieve.CANCELADA);
 
             // Las reservas se descartan al finalizar la partida.
             cancelarEleccionPendiente();

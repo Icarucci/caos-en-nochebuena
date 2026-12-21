@@ -494,3 +494,16 @@ están pendientes de implementar.
   de Bully navideño, conservando la prioridad interna de eliminación
   y la comprobación del resultado.
 - Se verificó manualmente el funcionamiento.
+
+### El Mean Machine y activación de habilidades — 21/12/2026
+
+- Se incorporó un mecanismo reutilizable para activar habilidades
+  voluntarias, con validación de turno, objetivo y uso disponible.
+- El Mean Machine permite atacar una vez por turno usando el equipo
+  activo, sin consumir una Bola de nieve ni el lanzamiento normal.
+- El ataque admite Esquivar y Devolver.
+- El equipo se descarta al finalizar o cancelar la secuencia,
+  evitando descartar dos veces el mismo ejemplar.
+- Se distingue el origen de las bolas: mano, habilidad o recorrido.
+- Los controles aparecen cuando el servidor permite la activación.
+- Se verificó manualmente el funcionamiento.
