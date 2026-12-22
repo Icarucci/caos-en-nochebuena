@@ -8,13 +8,15 @@ import Carta3D from "./Carta3D";
 
 function ContenidoEscena({
   cartas,
+  ultimaDescartada = null,
   cartaSeleccionada,
   alSeleccionarCarta,
   alUsarCarta,
   alReordenarCarta,
   cartasUtilizables = [],
-  movimientosEntrada = {},
-  alFinalizarEntrada,
+  movimientosCartas = {},
+  cartasEnTransito = {},
+  alFinalizarMovimiento,
 }) {
   const { size } = useThree();
 
@@ -60,7 +62,6 @@ function ContenidoEscena({
     const alturaInspeccion =
       2 * 4 * Math.tan(MathUtils.degToRad(fov) / 2);
 
-    // Reducimos la separación cuando aumenta la cantidad de cartas.
     const separacion = Math.min(
       1.36 * escalaMano * 0.78,
       Math.max(
@@ -83,8 +84,7 @@ function ContenidoEscena({
     };
   }, [size.width, size.height, cartas.length]);
 
-  // Calculamos los lugares disponibles independientemente
-  // de qué carta ocupa cada uno.
+  // Solo las cartas disponibles ocupan lugares en la mano.
   const distribucion = cartas.map((carta, indice) => {
     const desplazamiento =
       indice - (cartas.length - 1) / 2;
@@ -121,10 +121,26 @@ function ContenidoEscena({
     };
   });
 
-  // El arrastre utiliza estos lugares para elegir el destino.
   const posicionesMano = distribucion.map(
     (elemento) => elemento.posicion
   );
+
+  // Una única lista conserva las claves de los objetos.
+  // La carta usada continúa visible aunque ya salió de la mano.
+  const cartasVisibles = [
+    ...distribucion.map((elemento, indiceMano) => ({
+      ...elemento,
+      indiceMano,
+    })),
+
+    ...Object.values(cartasEnTransito).map((carta) => ({
+      carta,
+      posicion: [0, 0, 0],
+      escala: 1,
+      inclinacion: 0,
+      indiceMano: -1,
+    })),
+  ];
 
   return (
     <>
@@ -160,19 +176,33 @@ function ContenidoEscena({
           0,
           2.5
         )}
+        ultimaDescartada={ultimaDescartada}
+        cartaSeleccionada={cartaSeleccionada}
+        alSeleccionarCarta={alSeleccionarCarta}
+        posicionInspeccion={encuadre.inspeccion}
+        escalaInspeccion={encuadre.escalaInspeccion}
+        rotacionInspeccion={encuadre.referencia.rotation.x}
       />
 
-      {distribucion.map(
-        ({ carta, posicion, escala, inclinacion }, indice) => (
+      {cartasVisibles.map(
+        ({
+          carta,
+          posicion,
+          escala,
+          inclinacion,
+          indiceMano,
+        }) => (
           <Carta3D
             key={carta.id}
             carta={carta}
             posicion={posicion}
-            indiceMano={indice}
+            indiceMano={indiceMano}
             posicionesMano={posicionesMano}
-            alReordenar={alReordenarCarta}
-            movimientoEntrada={movimientosEntrada[carta.id]}
-            alFinalizarEntrada={alFinalizarEntrada}
+            alReordenar={
+              indiceMano >= 0 ? alReordenarCarta : undefined
+            }
+            movimiento={movimientosCartas[carta.id]}
+            alFinalizarMovimiento={alFinalizarMovimiento}
             inclinacion={inclinacion}
             rotacionEnMano={
               encuadre.referencia.rotation.x - 0.07
@@ -180,7 +210,10 @@ function ContenidoEscena({
             seleccionada={cartaSeleccionada === carta.id}
             alSeleccionar={alSeleccionarCarta}
             alUsar={alUsarCarta}
-            puedeUsarse={cartasUtilizables.includes(carta.id)}
+            puedeUsarse={
+              indiceMano >= 0 &&
+              cartasUtilizables.includes(carta.id)
+            }
             escalaEnMano={escala}
             posicionAmpliada={encuadre.inspeccion}
             escalaAmpliada={encuadre.escalaInspeccion}

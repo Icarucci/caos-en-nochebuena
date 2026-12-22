@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
-import { MathUtils } from "three";
+import { MathUtils, Quaternion, Vector3 } from "three";
 
 import CuerpoCarta from "./CuerpoCarta";
 import BrilloCarta from "./BrilloCarta";
 import { crearTexturaCarta } from "../graficos/crearTexturaCarta";
 
 import useGiroInspeccion from "../hooks/useGiroInspeccion";
-import useEntradaCarta from "../hooks/useEntradaCarta";
+import useMovimientoCarta from "../hooks/useMovimientoCarta";
 import useReordenarCarta from "../hooks/useReordenarCarta";
 
 export default function Carta3D({
@@ -17,8 +17,8 @@ export default function Carta3D({
   indiceMano,
   posicionesMano,
   alReordenar,
-  movimientoEntrada,
-  alFinalizarEntrada,
+  movimiento,
+  alFinalizarMovimiento,
   inclinacion = 0,
   seleccionada,
   alSeleccionar,
@@ -32,7 +32,7 @@ export default function Carta3D({
 }) {
   const grupo = useRef();
 
-  // Estos valores permanecen estables al reordenar la mano.
+  // Conservamos estos valores al reordenar o iniciar un movimiento.
   const [posicionInicial] = useState(() => [...posicion]);
 
   const [rotacionInicial] = useState(() => [
@@ -43,23 +43,23 @@ export default function Carta3D({
 
   const [sobreCarta, setSobreCarta] = useState(false);
 
-  const enMovimiento = Boolean(movimientoEntrada);
+  const enMovimiento = Boolean(movimiento);
   const inspeccionando = seleccionada && !enMovimiento;
 
-  // Entrada desde el mazo, descarte u otro origen registrado.
-  const inicioEntrada = useEntradaCarta({
+  // Controlador compartido para entradas y salidas.
+  const controlaMovimiento = useMovimientoCarta({
     grupo,
-    movimiento: movimientoEntrada,
-    destino: posicion,
-    escalaDestino: escalaEnMano,
-    alFinalizar: alFinalizarEntrada,
+    movimiento,
+    posicionMano: posicion,
+    escalaMano: escalaEnMano,
+    rotacionMano: rotacionEnMano,
+    inclinacion,
+    alFinalizar: alFinalizarMovimiento,
   });
 
-  // Giro exclusivo de la carta ampliada.
   const { giro, iniciarGiro, girando } =
     useGiroInspeccion(inspeccionando);
 
-  // Arrastre exclusivo de las cartas que están en la mano.
   const {
     arrastrando,
     posicionArrastre,
@@ -90,7 +90,9 @@ export default function Carta3D({
   useFrame((_, delta) => {
     const objeto = grupo.current;
 
-    if (!objeto || inicioEntrada.current) {
+    // Durante un traslado, el controlador de movimientos
+    // administra por completo la posición, rotación y escala.
+    if (!objeto || controlaMovimiento.current) {
       return;
     }
 
@@ -120,7 +122,6 @@ export default function Carta3D({
         ? escalaAmpliada
         : escalaEnMano;
 
-    // Durante el arrastre mostramos la carta de frente.
     const rotacionX = arrastrando
       ? rotacionAmpliada
       : inspeccionando
@@ -165,6 +166,30 @@ export default function Carta3D({
     ? "#50e5eb"
     : "#a9854f";
 
+  function usarCarta(evento) {
+    evento.stopPropagation();
+
+    const objeto = grupo.current;
+
+    if (!objeto || enMovimiento || !puedeUsarse) return;
+
+    // Guardamos la pose exacta al pulsar USAR.
+    // Así el vuelo comienza aquí, aunque cambie la distribución de la mano.
+    const origenVisual = {
+      posicion: objeto
+        .getWorldPosition(new Vector3())
+        .toArray(),
+
+      rotacion: objeto
+        .getWorldQuaternion(new Quaternion())
+        .toArray(),
+
+      escala: objeto.getWorldScale(new Vector3()).x,
+    };
+
+    alUsar(carta, origenVisual);
+  }
+
   return (
     <group
       ref={grupo}
@@ -181,7 +206,6 @@ export default function Carta3D({
       onClick={(evento) => {
         evento.stopPropagation();
 
-        // Soltar después de arrastrar no abre la inspección.
         if (
           !seleccionada &&
           !enMovimiento &&
@@ -213,7 +237,6 @@ export default function Carta3D({
         }
       />
 
-      {/* El texto pertenece a la superficie 3D de la carta. */}
       <mesh position={[0, 0, 0.012]}>
         <planeGeometry args={[1.23, 1.81]} />
 
@@ -223,7 +246,6 @@ export default function Carta3D({
         />
       </mesh>
 
-      {/* Los controles desaparecen mientras se gira la carta. */}
       {inspeccionando && !girando && (
         <>
           <Html
@@ -261,10 +283,7 @@ export default function Carta3D({
                 onPointerDown={(evento) => {
                   evento.stopPropagation();
                 }}
-                onClick={(evento) => {
-                  evento.stopPropagation();
-                  alUsar(carta);
-                }}
+                onClick={usarCarta}
               >
                 USAR
               </button>

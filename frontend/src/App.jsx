@@ -61,6 +61,13 @@ const CARTAS_DE_PRUEBA = [
   },
 ];
 
+const DESCARTE_INICIAL = [
+  {
+    ...CARTAS_DE_PRUEBA[0],
+    id: "descarte-inicial",
+  },
+];
+
 const JUGADORES_DE_PRUEBA = [
   {
     id: "ignacio",
@@ -150,17 +157,28 @@ const HABILIDAD_PROPIA = {
 export default function App() {
   const [cartaSeleccionada, setCartaSeleccionada] = useState(null);
   const [cartas, setCartas] = useState(CARTAS_DE_PRUEBA);
-  const [movimientosEntrada, setMovimientosEntrada] = useState({});
+  const [descarte, setDescarte] = useState(DESCARTE_INICIAL);
+
+  // Los movimientos son independientes del orden de la mano.
+  const [movimientosCartas, setMovimientosCartas] = useState({});
+
+  // Conserva visibles las cartas que ya salieron de la mano
+  // y todavía no llegaron a su destino.
+  const [cartasEnTransito, setCartasEnTransito] = useState({});
+
   const [ataquePendiente, setAtaquePendiente] = useState(true);
   const [vidas, setVidas] = useState(3);
   const [mensajes, setMensajes] = useState(MENSAJES_INICIALES);
   const [resultado, setResultado] = useState("");
 
   // Permisos exclusivos de esta escena de demostración.
-  // En la partida real los informará el servidor.
   const cartasUtilizables = ataquePendiente
     ? cartas
-        .filter((carta) => carta.esDefensa)
+        .filter(
+          (carta) =>
+            carta.esDefensa &&
+            !movimientosCartas[carta.id]
+        )
         .map((carta) => carta.id)
     : [];
 
@@ -170,8 +188,14 @@ export default function App() {
       : jugador
   );
 
+  const ultimaDescartada = descarte.at(-1) ?? null;
+
   const carta = cartas.find(
     (elemento) => elemento.id === cartaSeleccionada
+  ) ?? (
+    ultimaDescartada?.id === cartaSeleccionada
+      ? ultimaDescartada
+      : null
   );
 
   function agregarMensaje(texto, autor = null) {
@@ -186,21 +210,47 @@ export default function App() {
     ]);
   }
 
-  function manejarUsoCarta(cartaElegida) {
+  function manejarUsoCarta(cartaElegida, origenVisual) {
     if (!cartasUtilizables.includes(cartaElegida.id)) return;
 
-    // Respuesta visual local, sin ejecutar el combate real.
-    const texto = `Ignacio eligió ${cartaElegida.nombre}.`;
+    const movimiento = {
+      id: crypto.randomUUID(),
+      cartaId: cartaElegida.id,
+      origen: {
+        zona: "MANO",
+        jugadorId: "ignacio",
+      },
+      destino: {
+        zona: "DESCARTE",
+        jugadorId: null,
+      },
 
-    agregarMensaje(texto);
-    setResultado(texto);
+      // Pose capturada por Carta3D al pulsar USAR.
+      origenVisual,
+    };
 
-    setCartas((anteriores) =>
-      anteriores.filter(
+    setMovimientosCartas((actuales) => ({
+      ...actuales,
+      [cartaElegida.id]: movimiento,
+    }));
+
+    // La carta sigue dibujándose mientras viaja.
+    setCartasEnTransito((actuales) => ({
+      ...actuales,
+      [cartaElegida.id]: cartaElegida,
+    }));
+
+    // Deja de ocupar un lugar en la mano.
+    setCartas((actuales) =>
+      actuales.filter(
         (elemento) => elemento.id !== cartaElegida.id
       )
     );
 
+    const texto = `Ignacio eligió ${cartaElegida.nombre}.`;
+
+    agregarMensaje(texto);
+    setResultado(texto);
     setAtaquePendiente(false);
     setCartaSeleccionada(null);
   }
@@ -216,7 +266,6 @@ export default function App() {
     agregarMensaje("Ignacio recibe 1 de daño.");
   }
 
-  // Cambia únicamente el orden visual de las cartas de nuestra mano.
   function reordenarCarta(cartaId, indiceDestino) {
     setCartas((actuales) => {
       const origen = actuales.findIndex(
@@ -232,33 +281,21 @@ export default function App() {
 
       if (origen === destino) return actuales;
 
-      // Conservamos los objetos y sus identificadores.
       const ordenadas = [...actuales];
-      const [carta] = ordenadas.splice(origen, 1);
+      const [cartaMovida] = ordenadas.splice(origen, 1);
 
-      ordenadas.splice(destino, 0, carta);
+      ordenadas.splice(destino, 0, cartaMovida);
 
       return ordenadas;
     });
   }
 
-  function probarRobo() {
-    // Generamos una carta de prueba con identidad propia.
-    const plantilla = CARTAS_DE_PRUEBA[
-      Math.floor(Math.random() * CARTAS_DE_PRUEBA.length)
-    ];
-
-    const nueva = {
-      ...plantilla,
-      id: crypto.randomUUID(),
-    };
-
-    // El origen visual es independiente de su lugar final en la mano.
+  function recibirCartaDePrueba(nueva, zonaOrigen) {
     const movimiento = {
       id: crypto.randomUUID(),
       cartaId: nueva.id,
       origen: {
-        zona: "MAZO",
+        zona: zonaOrigen,
         jugadorId: null,
       },
       destino: {
@@ -267,19 +304,69 @@ export default function App() {
       },
     };
 
-    setMovimientosEntrada((actuales) => ({
+    setMovimientosCartas((actuales) => ({
       ...actuales,
       [nueva.id]: movimiento,
     }));
 
-    // Se suma después de las cartas existentes.
     setCartas((actuales) => [...actuales, nueva]);
     setCartaSeleccionada(null);
   }
 
-  function finalizarEntrada(movimiento) {
-    setMovimientosEntrada((actuales) => {
-      // Evitamos borrar un movimiento posterior de la misma carta.
+  function probarRobo() {
+    const plantilla = CARTAS_DE_PRUEBA[
+      Math.floor(Math.random() * CARTAS_DE_PRUEBA.length)
+    ];
+
+    recibirCartaDePrueba(
+      {
+        ...plantilla,
+        id: crypto.randomUUID(),
+      },
+      "MAZO"
+    );
+  }
+
+  function probarDescarte() {
+    if (!ultimaDescartada) return;
+
+    setDescarte((actuales) => actuales.slice(0, -1));
+
+    recibirCartaDePrueba(
+      ultimaDescartada,
+      "DESCARTE"
+    );
+  }
+
+  function finalizarMovimiento(movimiento) {
+    // Ignoramos avisos de movimientos cancelados o reemplazados.
+    if (
+      movimientosCartas[movimiento.cartaId]?.id
+      !== movimiento.id
+    ) {
+      return;
+    }
+
+    if (movimiento.destino.zona === "DESCARTE") {
+      const cartaEnVuelo =
+        cartasEnTransito[movimiento.cartaId];
+
+      if (cartaEnVuelo) {
+        // Se incorpora a la pila recién al llegar.
+        setDescarte((actuales) => [
+          ...actuales,
+          cartaEnVuelo,
+        ]);
+
+        setCartasEnTransito((actuales) => {
+          const restantes = { ...actuales };
+          delete restantes[movimiento.cartaId];
+          return restantes;
+        });
+      }
+    }
+
+    setMovimientosCartas((actuales) => {
       if (
         actuales[movimiento.cartaId]?.id !== movimiento.id
       ) {
@@ -294,8 +381,10 @@ export default function App() {
   }
 
   function reiniciarVista() {
-    setMovimientosEntrada({});
+    setMovimientosCartas({});
+    setCartasEnTransito({});
     setCartas(CARTAS_DE_PRUEBA);
+    setDescarte(DESCARTE_INICIAL);
     setVidas(3);
     setAtaquePendiente(true);
     setCartaSeleccionada(null);
@@ -334,6 +423,15 @@ export default function App() {
             >
               Probar robo
             </button>
+
+            <button
+              className="insignia"
+              type="button"
+              onClick={probarDescarte}
+              disabled={!ultimaDescartada}
+            >
+              Probar descarte
+            </button>
           </div>
 
           <div className="informacion-partida">
@@ -350,10 +448,12 @@ export default function App() {
           <div className="escena" aria-label="Mesa de cartas en 3D">
             <EscenaJuego
               cartas={cartas}
+              ultimaDescartada={ultimaDescartada}
               cartaSeleccionada={cartaSeleccionada}
               cartasUtilizables={cartasUtilizables}
-              movimientosEntrada={movimientosEntrada}
-              alFinalizarEntrada={finalizarEntrada}
+              movimientosCartas={movimientosCartas}
+              cartasEnTransito={cartasEnTransito}
+              alFinalizarMovimiento={finalizarMovimiento}
               alSeleccionarCarta={setCartaSeleccionada}
               alUsarCarta={manejarUsoCarta}
               alReordenarCarta={reordenarCarta}
