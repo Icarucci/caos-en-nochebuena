@@ -216,6 +216,32 @@ export default function App() {
     agregarMensaje("Ignacio recibe 1 de daño.");
   }
 
+  // Cambia únicamente el orden visual de las cartas de nuestra mano.
+  function reordenarCarta(cartaId, indiceDestino) {
+    setCartas((actuales) => {
+      const origen = actuales.findIndex(
+        (carta) => carta.id === cartaId
+      );
+
+      if (origen < 0) return actuales;
+
+      const destino = Math.max(
+        0,
+        Math.min(actuales.length - 1, indiceDestino)
+      );
+
+      if (origen === destino) return actuales;
+
+      // Conservamos los objetos y sus identificadores.
+      const ordenadas = [...actuales];
+      const [carta] = ordenadas.splice(origen, 1);
+
+      ordenadas.splice(destino, 0, carta);
+
+      return ordenadas;
+    });
+  }
+
   function probarRobo() {
     // Generamos una carta de prueba con identidad propia.
     const plantilla = CARTAS_DE_PRUEBA[
@@ -330,6 +356,7 @@ export default function App() {
               alFinalizarEntrada={finalizarEntrada}
               alSeleccionarCarta={setCartaSeleccionada}
               alUsarCarta={manejarUsoCarta}
+              alReordenarCarta={reordenarCarta}
             />
           </div>
 

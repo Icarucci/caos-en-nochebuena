@@ -11,6 +11,7 @@ function ContenidoEscena({
   cartaSeleccionada,
   alSeleccionarCarta,
   alUsarCarta,
+  alReordenarCarta,
   cartasUtilizables = [],
   movimientosEntrada = {},
   alFinalizarEntrada,
@@ -47,7 +48,6 @@ function ContenidoEscena({
     const arriba = new Vector3(0, 1, 0)
       .applyQuaternion(referencia.quaternion);
 
-    // La mano ocupa una región limitada de la pantalla.
     const altura =
       2 * 6 * Math.tan(MathUtils.degToRad(fov) / 2);
 
@@ -57,10 +57,10 @@ function ContenidoEscena({
       .addScaledVector(direccion, 6)
       .addScaledVector(arriba, -altura * 0.25);
 
-    // La inspección queda por delante del resto de las cartas.
     const alturaInspeccion =
       2 * 4 * Math.tan(MathUtils.degToRad(fov) / 2);
 
+    // Reducimos la separación cuando aumenta la cantidad de cartas.
     const separacion = Math.min(
       1.36 * escalaMano * 0.78,
       Math.max(
@@ -82,6 +82,49 @@ function ContenidoEscena({
       escalaInspeccion: alturaInspeccion * 0.78 / 1.96,
     };
   }, [size.width, size.height, cartas.length]);
+
+  // Calculamos los lugares disponibles independientemente
+  // de qué carta ocupa cada uno.
+  const distribucion = cartas.map((carta, indice) => {
+    const desplazamiento =
+      indice - (cartas.length - 1) / 2;
+
+    const pasoProfundidad = Math.min(
+      encuadre.escalaMano * 0.12,
+      0.6 / Math.max(1, cartas.length - 1)
+    );
+
+    const profundidad =
+      desplazamiento * pasoProfundidad;
+
+    const factorPerspectiva = (6 - profundidad) / 6;
+
+    const posicion = encuadre.centroMano.clone()
+      .addScaledVector(
+        encuadre.haciaCamara,
+        profundidad
+      );
+
+    posicion.x += desplazamiento
+      * encuadre.separacion
+      * factorPerspectiva;
+
+    return {
+      carta,
+      posicion: posicion.toArray(),
+      escala: encuadre.escalaMano * factorPerspectiva,
+      inclinacion: MathUtils.clamp(
+        -desplazamiento * 0.045,
+        -0.09,
+        0.09
+      ),
+    };
+  });
+
+  // El arrastre utiliza estos lugares para elegir el destino.
+  const posicionesMano = distribucion.map(
+    (elemento) => elemento.posicion
+  );
 
   return (
     <>
@@ -119,45 +162,18 @@ function ContenidoEscena({
         )}
       />
 
-      {cartas.map((carta, indice) => {
-        // Distribución simétrica alrededor del centro de la mano.
-        const desplazamiento =
-          indice - (cartas.length - 1) / 2;
-
-        // Limitamos la profundidad total del abanico.
-        const pasoProfundidad = Math.min(
-          encuadre.escalaMano * 0.12,
-          0.6 / Math.max(1, cartas.length - 1)
-        );
-
-        const profundidad =
-          desplazamiento * pasoProfundidad;
-
-        // Compensamos la perspectiva para conservar el tamaño visual.
-        const factorPerspectiva = (6 - profundidad) / 6;
-
-        const posicion = encuadre.centroMano.clone()
-          .addScaledVector(
-            encuadre.haciaCamara,
-            profundidad
-          );
-
-        posicion.x += desplazamiento
-          * encuadre.separacion
-          * factorPerspectiva;
-
-        return (
+      {distribucion.map(
+        ({ carta, posicion, escala, inclinacion }, indice) => (
           <Carta3D
             key={carta.id}
             carta={carta}
-            posicion={posicion.toArray()}
+            posicion={posicion}
+            indiceMano={indice}
+            posicionesMano={posicionesMano}
+            alReordenar={alReordenarCarta}
             movimientoEntrada={movimientosEntrada[carta.id]}
             alFinalizarEntrada={alFinalizarEntrada}
-            inclinacion={MathUtils.clamp(
-              -desplazamiento * 0.045,
-              -0.09,
-              0.09
-            )}
+            inclinacion={inclinacion}
             rotacionEnMano={
               encuadre.referencia.rotation.x - 0.07
             }
@@ -165,17 +181,15 @@ function ContenidoEscena({
             alSeleccionar={alSeleccionarCarta}
             alUsar={alUsarCarta}
             puedeUsarse={cartasUtilizables.includes(carta.id)}
-            escalaEnMano={
-              encuadre.escalaMano * factorPerspectiva
-            }
+            escalaEnMano={escala}
             posicionAmpliada={encuadre.inspeccion}
             escalaAmpliada={encuadre.escalaInspeccion}
             rotacionAmpliada={
               encuadre.referencia.rotation.x
             }
           />
-        );
-      })}
+        )
+      )}
     </>
   );
 }

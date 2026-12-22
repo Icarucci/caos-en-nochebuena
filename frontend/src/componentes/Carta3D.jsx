@@ -6,12 +6,17 @@ import { MathUtils } from "three";
 import CuerpoCarta from "./CuerpoCarta";
 import BrilloCarta from "./BrilloCarta";
 import { crearTexturaCarta } from "../graficos/crearTexturaCarta";
+
 import useGiroInspeccion from "../hooks/useGiroInspeccion";
 import useEntradaCarta from "../hooks/useEntradaCarta";
+import useReordenarCarta from "../hooks/useReordenarCarta";
 
 export default function Carta3D({
   carta,
   posicion,
+  indiceMano,
+  posicionesMano,
+  alReordenar,
   movimientoEntrada,
   alFinalizarEntrada,
   inclinacion = 0,
@@ -27,8 +32,7 @@ export default function Carta3D({
 }) {
   const grupo = useRef();
 
-  // Estos valores se fijan al crear la carta.
-  // Los destinos posteriores se animan mediante useFrame.
+  // Estos valores permanecen estables al reordenar la mano.
   const [posicionInicial] = useState(() => [...posicion]);
 
   const [rotacionInicial] = useState(() => [
@@ -39,12 +43,10 @@ export default function Carta3D({
 
   const [sobreCarta, setSobreCarta] = useState(false);
 
-  // Durante la entrada no se permite inspeccionar ni usar la carta.
   const enMovimiento = Boolean(movimientoEntrada);
   const inspeccionando = seleccionada && !enMovimiento;
 
-  // Se registra antes de la animación para colocar primero la carta
-  // en la posición real de su origen.
+  // Entrada desde el mazo, descarte u otro origen registrado.
   const inicioEntrada = useEntradaCarta({
     grupo,
     movimiento: movimientoEntrada,
@@ -53,10 +55,29 @@ export default function Carta3D({
     alFinalizar: alFinalizarEntrada,
   });
 
+  // Giro exclusivo de la carta ampliada.
   const { giro, iniciarGiro, girando } =
     useGiroInspeccion(inspeccionando);
 
-  // Solo regeneramos la imagen si cambian los datos de la carta.
+  // Arrastre exclusivo de las cartas que están en la mano.
+  const {
+    arrastrando,
+    posicionArrastre,
+    escalaArrastre,
+    iniciarArrastre,
+    ignorarClick,
+  } = useReordenarCarta({
+    grupo,
+    cartaId: carta.id,
+    indiceMano,
+    posicionesMano,
+    habilitado:
+      !seleccionada &&
+      !enMovimiento &&
+      typeof alReordenar === "function",
+    alReordenar,
+  });
+
   const textura = useMemo(
     () => crearTexturaCarta(carta),
     [carta]
@@ -69,37 +90,47 @@ export default function Carta3D({
   useFrame((_, delta) => {
     const objeto = grupo.current;
 
-    // El primer frame de entrada debe mostrar el origen.
     if (!objeto || inicioEntrada.current) {
       return;
     }
 
-    const destinoX = inspeccionando
-      ? posicionAmpliada[0]
-      : posicion[0];
+    const destinoX = arrastrando
+      ? posicionArrastre.current.x
+      : inspeccionando
+        ? posicionAmpliada[0]
+        : posicion[0];
 
-    const destinoY = inspeccionando
-      ? posicionAmpliada[1]
-      : !enMovimiento && sobreCarta
-        ? posicion[1] + 0.16
-        : posicion[1];
+    const destinoY = arrastrando
+      ? posicionArrastre.current.y
+      : inspeccionando
+        ? posicionAmpliada[1]
+        : !enMovimiento && sobreCarta
+          ? posicion[1] + 0.16
+          : posicion[1];
 
-    const destinoZ = inspeccionando
-      ? posicionAmpliada[2]
-      : posicion[2];
+    const destinoZ = arrastrando
+      ? posicionArrastre.current.z
+      : inspeccionando
+        ? posicionAmpliada[2]
+        : posicion[2];
 
-    const escala = inspeccionando
-      ? escalaAmpliada
-      : escalaEnMano;
+    const escala = arrastrando
+      ? escalaArrastre.current
+      : inspeccionando
+        ? escalaAmpliada
+        : escalaEnMano;
 
-    // El giro de inspección modifica la orientación,
-    // manteniendo el centro de la carta.
-    const rotacionX = inspeccionando
-      ? rotacionAmpliada + giro.current.x
-      : rotacionEnMano;
+    // Durante el arrastre mostramos la carta de frente.
+    const rotacionX = arrastrando
+      ? rotacionAmpliada
+      : inspeccionando
+        ? rotacionAmpliada + giro.current.x
+        : rotacionEnMano;
 
     const rotacionY = inspeccionando ? giro.current.y : 0;
-    const rotacionZ = inspeccionando ? 0 : inclinacion;
+
+    const rotacionZ =
+      inspeccionando || arrastrando ? 0 : inclinacion;
 
     objeto.position.x = MathUtils.damp(
       objeto.position.x, destinoX, 10, delta
@@ -140,12 +171,22 @@ export default function Carta3D({
       name={`carta-${carta.id}`}
       position={posicionInicial}
       rotation={rotacionInicial}
-      onPointerDown={iniciarGiro}
+      onPointerDown={(evento) => {
+        if (inspeccionando) {
+          iniciarGiro(evento);
+        } else {
+          iniciarArrastre(evento);
+        }
+      }}
       onClick={(evento) => {
         evento.stopPropagation();
 
-        // Arrastrar la carta ampliada conserva la inspección.
-        if (!seleccionada && !enMovimiento) {
+        // Soltar después de arrastrar no abre la inspección.
+        if (
+          !seleccionada &&
+          !enMovimiento &&
+          !ignorarClick()
+        ) {
           alSeleccionar(carta.id);
         }
       }}
@@ -158,12 +199,13 @@ export default function Carta3D({
       }}
       onPointerOut={() => setSobreCarta(false)}
     >
-      {/* Solo brillan las cartas disponibles para usar. */}
-      {puedeUsarse && !seleccionada && !enMovimiento && (
-        <BrilloCarta />
-      )}
+      {puedeUsarse &&
+        !seleccionada &&
+        !enMovimiento &&
+        !arrastrando && (
+          <BrilloCarta />
+        )}
 
-      {/* Cara con color de categoría y canto negro. */}
       <CuerpoCarta
         colorMarco={colorBorde}
         intensidadBrillo={
@@ -171,16 +213,17 @@ export default function Carta3D({
         }
       />
 
-      {/* El texto pertenece a la superficie 3D. */}
+      {/* El texto pertenece a la superficie 3D de la carta. */}
       <mesh position={[0, 0, 0.012]}>
         <planeGeometry args={[1.23, 1.81]} />
+
         <meshStandardMaterial
           map={textura}
           roughness={0.9}
         />
       </mesh>
 
-      {/* Los controles se ocultan mientras se gira la carta. */}
+      {/* Los controles desaparecen mientras se gira la carta. */}
       {inspeccionando && !girando && (
         <>
           <Html
