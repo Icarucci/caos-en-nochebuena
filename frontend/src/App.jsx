@@ -10,7 +10,7 @@ import "./App.css";
 
 const ALTO_CABECERA = 200;
 
-// Datos locales para probar las interacciones y animaciones.
+// Datos locales de demostración.
 const CARTAS_DE_PRUEBA = [
   {
     id: "bola",
@@ -59,6 +59,20 @@ const CARTAS_DE_PRUEBA = [
       "Robá el equipo activo de otro jugador y guardalo en tu mano. " +
       "No se equipa automáticamente.",
   },
+];
+
+const EQUIPO_DE_PRUEBA = {
+  id: "arbol",
+  nombre: "Árbol navideño",
+  simbolo: "🎄",
+  categoria: "EQUIPO",
+  esDefensa: false,
+  descripcion: "Colocalo en tu espacio de equipo.",
+};
+
+const MANO_INICIAL = [
+  ...CARTAS_DE_PRUEBA,
+  EQUIPO_DE_PRUEBA,
 ];
 
 const DESCARTE_INICIAL = [
@@ -160,8 +174,10 @@ const HABILIDAD_PROPIA = {
 
 export default function App() {
   const [cartaSeleccionada, setCartaSeleccionada] = useState(null);
-  const [cartas, setCartas] = useState(CARTAS_DE_PRUEBA);
+  const [cartas, setCartas] = useState(MANO_INICIAL);
   const [cartasOtros, setCartasOtros] = useState(CANTIDADES_INICIALES);
+  const [equipo, setEquipo] = useState(null);
+  const [arrastreEquipo, setArrastreEquipo] = useState(null);
   const [descarte, setDescarte] = useState(DESCARTE_INICIAL);
   const [movimientosCartas, setMovimientosCartas] = useState({});
   const [cartasEnTransito, setCartasEnTransito] = useState({});
@@ -170,26 +186,59 @@ export default function App() {
   const [mensajes, setMensajes] = useState(MENSAJES_INICIALES);
   const [resultado, setResultado] = useState("");
 
-  // En la partida real, estos permisos vendrán de Spring Boot.
+  const equipoEnMovimiento = Object.values(
+    movimientosCartas
+  ).some(
+    (movimiento) =>
+      movimiento.origen.zona === "EQUIPO" ||
+      movimiento.destino.zona === "EQUIPO"
+  );
+
+  // Permisos locales de prueba.
+  // Al conectar Spring Boot, vendrán del servidor.
+  const cartasEquipables =
+    !ataquePendiente && !equipo && !equipoEnMovimiento
+      ? cartas
+          .filter(
+            (actual) =>
+              actual.categoria === "EQUIPO" &&
+              !movimientosCartas[actual.id]
+          )
+          .map((actual) => actual.id)
+      : [];
+
   const cartasUtilizables = ataquePendiente
     ? cartas
         .filter(
-          (carta) =>
-            carta.esDefensa && !movimientosCartas[carta.id]
+          (actual) =>
+            actual.esDefensa &&
+            !movimientosCartas[actual.id]
         )
-        .map((carta) => carta.id)
-    : [];
+        .map((actual) => actual.id)
+    : [
+        ...cartasEquipables,
+        ...(equipo && !equipoEnMovimiento ? [equipo.id] : []),
+      ];
 
   const jugadores = JUGADORES_DE_PRUEBA.map((jugador) =>
     jugador.id === "ignacio"
-      ? { ...jugador, vidas, cartas: cartas.length }
-      : { ...jugador, cartas: cartasOtros[jugador.id] }
+      ? {
+          ...jugador,
+          vidas,
+          cartas: cartas.length,
+          equipo: equipo?.nombre ?? null,
+        }
+      : {
+          ...jugador,
+          cartas: cartasOtros[jugador.id],
+        }
   );
 
   const ultimaDescartada = descarte.at(-1) ?? null;
 
   const carta =
     cartas.find((elemento) => elemento.id === cartaSeleccionada) ??
+    (equipo?.id === cartaSeleccionada ? equipo : null) ??
     (ultimaDescartada?.id === cartaSeleccionada
       ? ultimaDescartada
       : null);
@@ -208,6 +257,16 @@ export default function App() {
 
   function manejarUsoCarta(cartaElegida, origenVisual) {
     if (!cartasUtilizables.includes(cartaElegida.id)) {
+      return;
+    }
+
+    if (cartasEquipables.includes(cartaElegida.id)) {
+      equiparCarta(cartaElegida.id, origenVisual);
+      return;
+    }
+
+    if (equipo?.id === cartaElegida.id) {
+      desequiparCarta(origenVisual);
       return;
     }
 
@@ -243,6 +302,85 @@ export default function App() {
     setCartaSeleccionada(null);
   }
 
+  function equiparCarta(cartaId, origenVisual) {
+    if (!cartasEquipables.includes(cartaId)) {
+      return;
+    }
+
+    const elegida = cartas.find(
+      (actual) => actual.id === cartaId
+    );
+
+    if (!elegida) {
+      return;
+    }
+
+    const movimiento = {
+      id: crypto.randomUUID(),
+      cartaId,
+      origen: {
+        zona: "MANO",
+        jugadorId: "ignacio",
+      },
+      origenVisual,
+      destino: {
+        zona: "EQUIPO",
+        jugadorId: "ignacio",
+      },
+    };
+
+    setMovimientosCartas((actuales) => ({
+      ...actuales,
+      [cartaId]: movimiento,
+    }));
+
+    setCartasEnTransito((actuales) => ({
+      ...actuales,
+      [cartaId]: elegida,
+    }));
+
+    setCartas((actuales) =>
+      actuales.filter((actual) => actual.id !== cartaId)
+    );
+
+    setCartaSeleccionada(null);
+    setArrastreEquipo(null);
+  }
+
+  // Acción de demostración para probar equipo → descarte.
+  function desequiparCarta(origenVisual) {
+    if (!equipo || ataquePendiente || equipoEnMovimiento) {
+      return;
+    }
+
+    const movimiento = {
+      id: crypto.randomUUID(),
+      cartaId: equipo.id,
+      origen: {
+        zona: "EQUIPO",
+        jugadorId: "ignacio",
+      },
+      origenVisual,
+      destino: {
+        zona: "DESCARTE",
+        jugadorId: null,
+      },
+    };
+
+    setMovimientosCartas((actuales) => ({
+      ...actuales,
+      [equipo.id]: movimiento,
+    }));
+
+    setCartasEnTransito((actuales) => ({
+      ...actuales,
+      [equipo.id]: equipo,
+    }));
+
+    setEquipo(null);
+    setCartaSeleccionada(null);
+  }
+
   function recibirDanio() {
     if (!ataquePendiente) {
       return;
@@ -258,7 +396,7 @@ export default function App() {
   function reordenarCarta(cartaId, indiceDestino) {
     setCartas((actuales) => {
       const origen = actuales.findIndex(
-        (carta) => carta.id === cartaId
+        (actual) => actual.id === cartaId
       );
 
       if (origen < 0) {
@@ -331,8 +469,6 @@ export default function App() {
       return;
     }
 
-    // Priorizamos la seleccionada. Si no hay una carta de
-    // nuestra mano seleccionada, entregamos la última disponible.
     const elegida =
       cartas.find(
         (actual) => actual.id === cartaSeleccionada
@@ -363,7 +499,6 @@ export default function App() {
       [elegida.id]: movimiento,
     }));
 
-    // La carta sale de la mano, pero sigue visible mientras viaja.
     setCartasEnTransito((actuales) => ({
       ...actuales,
       [elegida.id]: elegida,
@@ -438,7 +573,14 @@ export default function App() {
       cartasEnTransito[movimiento.cartaId];
 
     if (cartaEnVuelo) {
-      if (movimiento.destino.zona === "DESCARTE") {
+      if (movimiento.destino.zona === "EQUIPO") {
+        setEquipo(cartaEnVuelo);
+
+        agregarMensaje(
+          `Ignacio equipa ${cartaEnVuelo.nombre} ` +
+            "en la prueba visual."
+        );
+      } else if (movimiento.destino.zona === "DESCARTE") {
         setDescarte((actuales) => [
           ...actuales,
           cartaEnVuelo,
@@ -447,7 +589,6 @@ export default function App() {
         movimiento.destino.zona === "MANO" &&
         movimiento.destino.jugadorId !== "ignacio"
       ) {
-        // El receptor suma la carta cuando termina la animación.
         const receptor = movimiento.destino.jugadorId;
 
         setCartasOtros((actuales) => ({
@@ -456,7 +597,6 @@ export default function App() {
         }));
       }
 
-      // Retiramos la representación de la carta en vuelo.
       setCartasEnTransito((actuales) => {
         const restantes = { ...actuales };
         delete restantes[movimiento.cartaId];
@@ -482,7 +622,9 @@ export default function App() {
     setCartasEnTransito({});
     setDescarte(DESCARTE_INICIAL);
     setMovimientosCartas({});
-    setCartas(CARTAS_DE_PRUEBA);
+    setCartas(MANO_INICIAL);
+    setEquipo(null);
+    setArrastreEquipo(null);
     setVidas(3);
     setAtaquePendiente(true);
     setCartaSeleccionada(null);
@@ -507,6 +649,10 @@ export default function App() {
           aria-label="Mesa de cartas en 3D"
         >
           <EscenaJuego
+            equipo={equipo}
+            cartasEquipables={cartasEquipables}
+            alEquiparCarta={equiparCarta}
+            alCambiarArrastreEquipo={setArrastreEquipo}
             jugadores={jugadores}
             altoCabecera={ALTO_CABECERA}
             cartas={cartas}
@@ -632,8 +778,12 @@ export default function App() {
                 nombre: "Ignacio",
                 vidas,
                 rol: "Rodolfo",
-                equipo: "Árbol navideño",
+                equipo: equipo?.nombre ?? null,
               }}
+              equipo={equipo}
+              equipoEnMovimiento={equipoEnMovimiento}
+              arrastrandoEquipo={Boolean(arrastreEquipo)}
+              alInspeccionarEquipo={setCartaSeleccionada}
               habilidad={HABILIDAD_PROPIA}
             />
 

@@ -1,11 +1,26 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Quaternion, Vector3 } from "three";
 
 export default function ZonasJugadores({ jugadores }) {
   const { gl } = useThree();
-  const referencias = useRef(new Map());
   const necesitaMedir = useRef(true);
+
+  const zonas = useMemo(
+    () => [
+      ...jugadores.map((jugador) => ({
+        id: `mano-${jugador.id}`,
+        panelId: `panel-jugador-${jugador.id}`,
+        equipo: false,
+      })),
+      {
+        id: "equipo-ignacio",
+        panelId: "hueco-equipo-ignacio",
+        equipo: true,
+      },
+    ],
+    [jugadores]
+  );
 
   useLayoutEffect(() => {
     const marcarCambio = () => {
@@ -16,10 +31,8 @@ export default function ZonasJugadores({ jugadores }) {
 
     observador.observe(gl.domElement);
 
-    for (const jugador of jugadores) {
-      const panel = document.getElementById(
-        `panel-jugador-${jugador.id}`
-      );
+    for (const zona of zonas) {
+      const panel = document.getElementById(zona.panelId);
 
       if (panel) {
         observador.observe(panel);
@@ -29,7 +42,10 @@ export default function ZonasJugadores({ jugadores }) {
     marcarCambio();
 
     window.addEventListener("resize", marcarCambio);
-    window.visualViewport?.addEventListener("resize", marcarCambio);
+    window.visualViewport?.addEventListener(
+      "resize",
+      marcarCambio
+    );
 
     return () => {
       observador.disconnect();
@@ -40,10 +56,9 @@ export default function ZonasJugadores({ jugadores }) {
         marcarCambio
       );
     };
-  }, [gl, jugadores]);
+  }, [gl, zonas]);
 
-  // Actualizamos las referencias antes de animar las cartas.
-  useFrame(({ camera, size }) => {
+  useFrame(({ camera, size, scene }) => {
     if (!necesitaMedir.current) {
       return;
     }
@@ -61,7 +76,10 @@ export default function ZonasJugadores({ jugadores }) {
 
     const distancia = 6;
     const escalaPantalla = limites.width / size.width;
-    const centroCamara = camera.getWorldPosition(new Vector3());
+
+    const centroCamara = camera.getWorldPosition(
+      new Vector3()
+    );
 
     const profundidad = camera
       .getWorldDirection(new Vector3())
@@ -73,12 +91,12 @@ export default function ZonasJugadores({ jugadores }) {
       new Quaternion()
     );
 
-    for (const jugador of jugadores) {
-      const panel = document.getElementById(
-        `panel-jugador-${jugador.id}`
-      );
+    for (const zona of zonas) {
+      const panel = document.getElementById(zona.panelId);
 
-      const referencia = referencias.current.get(jugador.id);
+      const referencia = scene.getObjectByName(
+        `zona-${zona.id}`
+      );
 
       if (!panel || !referencia) {
         necesitaMedir.current = true;
@@ -86,16 +104,19 @@ export default function ZonasJugadores({ jugadores }) {
       }
 
       const rect = panel.getBoundingClientRect();
-
-      // Punto de salida cerca de la cantidad de cartas del jugador.
       const x = rect.left + rect.width / 2;
-      const y = rect.bottom - 25 * escalaPantalla;
-      const ancho = Math.min(
-        rect.width * 0.35,
-        60 * escalaPantalla
-      );
 
-      // Convertimos la posición del panel en una posición de la escena.
+      const y = zona.equipo
+        ? rect.top + rect.height / 2
+        : rect.bottom - 25 * escalaPantalla;
+
+      const ancho = zona.equipo
+        ? rect.width - 4 * escalaPantalla
+        : Math.min(
+            rect.width * 0.35,
+            60 * escalaPantalla
+          );
+
       const punto = new Vector3(
         ((x - limites.left) / limites.width) * 2 - 1,
         1 - ((y - limites.top) / limites.height) * 2,
@@ -113,24 +134,52 @@ export default function ZonasJugadores({ jugadores }) {
             1.36
           )
       );
+
+      if (zona.equipo) {
+        const fondo = scene.getObjectByName(
+          "fondo-equipo-ignacio"
+        );
+
+        if (fondo) {
+          fondo.position.copy(referencia.position);
+          fondo.quaternion.copy(referencia.quaternion);
+          fondo.scale.copy(referencia.scale);
+
+          // El fondo queda detrás de la carta equipada.
+          fondo.translateZ(-0.04);
+
+          // Se oculta junto con el panel durante la inspección.
+          fondo.visible =
+            getComputedStyle(panel).visibility !== "hidden";
+        }
+      }
     }
   }, -1);
 
-  return jugadores.map((jugador) => (
-    <mesh
-      key={jugador.id}
-      name={`zona-mano-${jugador.id}`}
-      visible={false}
-      ref={(objeto) => {
-        if (objeto) {
-          referencias.current.set(jugador.id, objeto);
-        } else {
-          referencias.current.delete(jugador.id);
-        }
-      }}
-    >
-      <boxGeometry args={[1.36, 1.96, 0.02]} />
-      <meshBasicMaterial />
-    </mesh>
-  ));
+  return (
+    <>
+      {zonas.map((zona) => (
+        <mesh
+          key={zona.id}
+          name={`zona-${zona.id}`}
+          visible={false}
+        >
+          <boxGeometry args={[1.36, 1.96, 0.02]} />
+          <meshBasicMaterial />
+        </mesh>
+      ))}
+
+      {/* Fondo opaco del espacio destinado al equipo. */}
+      <mesh
+        name="fondo-equipo-ignacio"
+        raycast={() => null}
+      >
+        <planeGeometry args={[1.5, 2.15]} />
+        <meshBasicMaterial
+          color="#182d24"
+          toneMapped={false}
+        />
+      </mesh>
+    </>
+  );
 }

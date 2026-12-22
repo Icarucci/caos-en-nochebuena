@@ -2,11 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import { MathUtils, Quaternion, Vector3 } from "three";
-
-import CuerpoCarta from "./CuerpoCarta";
-import BrilloCarta from "./BrilloCarta";
 import { crearTexturaCarta } from "../graficos/crearTexturaCarta";
-
+import BrilloCarta from "./BrilloCarta";
+import CuerpoCarta from "./CuerpoCarta";
 import useGiroInspeccion from "../hooks/useGiroInspeccion";
 import useMovimientoCarta from "../hooks/useMovimientoCarta";
 import useReordenarCarta from "../hooks/useReordenarCarta";
@@ -19,11 +17,16 @@ export default function Carta3D({
   alReordenar,
   movimiento,
   alFinalizarMovimiento,
-  inclinacion = 0,
+  inclinacion,
   seleccionada,
   alSeleccionar,
   alUsar,
   puedeUsarse = false,
+  textoAccion = "USAR",
+  puedeEquiparse = false,
+  alEquipar,
+  alCambiarArrastreEquipo,
+  zonaReposo = null,
   escalaEnMano = 1.28,
   rotacionEnMano = -0.95,
   posicionAmpliada = [0, 2, 2.5],
@@ -32,7 +35,7 @@ export default function Carta3D({
 }) {
   const grupo = useRef();
 
-  // Conservamos estos valores al reordenar o iniciar un movimiento.
+  // Los cambios posteriores se animan mediante useFrame.
   const [posicionInicial] = useState(() => [...posicion]);
 
   const [rotacionInicial] = useState(() => [
@@ -41,12 +44,9 @@ export default function Carta3D({
     inclinacion,
   ]);
 
-  const [sobreCarta, setSobreCarta] = useState(false);
-
   const enMovimiento = Boolean(movimiento);
   const inspeccionando = seleccionada && !enMovimiento;
 
-  // Controlador compartido para entradas y salidas.
   const controlaMovimiento = useMovimientoCarta({
     grupo,
     movimiento,
@@ -59,6 +59,8 @@ export default function Carta3D({
 
   const { giro, iniciarGiro, girando } =
     useGiroInspeccion(inspeccionando);
+
+  const [sobreCarta, setSobreCarta] = useState(false);
 
   const {
     arrastrando,
@@ -76,6 +78,9 @@ export default function Carta3D({
       !enMovimiento &&
       typeof alReordenar === "function",
     alReordenar,
+    puedeEquiparse,
+    alEquipar,
+    alCambiarArrastreEquipo,
   });
 
   const textura = useMemo(
@@ -87,12 +92,39 @@ export default function Carta3D({
     return () => textura.dispose();
   }, [textura]);
 
-  useFrame((_, delta) => {
+  useFrame(({ scene }, delta) => {
     const objeto = grupo.current;
 
-    // Durante un traslado, el controlador de movimientos
-    // administra por completo la posición, rotación y escala.
     if (!objeto || controlaMovimiento.current) {
+      return;
+    }
+
+    // El equipo colocado acompaña al hueco del panel,
+    // incluso cuando cambia el tamaño de la ventana.
+    if (zonaReposo && !inspeccionando && !arrastrando) {
+      const referencia = scene.getObjectByName(zonaReposo);
+
+      if (referencia) {
+        referencia.getWorldPosition(objeto.position);
+        referencia.getWorldQuaternion(objeto.quaternion);
+
+        const escala = referencia.getWorldScale(
+          new Vector3()
+        ).x;
+
+        if (objeto.parent) {
+          objeto.parent.worldToLocal(objeto.position);
+
+          const giroPadre = objeto.parent
+            .getWorldQuaternion(new Quaternion())
+            .invert();
+
+          objeto.quaternion.premultiply(giroPadre);
+        }
+
+        objeto.scale.setScalar(escala);
+      }
+
       return;
     }
 
@@ -134,27 +166,45 @@ export default function Carta3D({
       inspeccionando || arrastrando ? 0 : inclinacion;
 
     objeto.position.x = MathUtils.damp(
-      objeto.position.x, destinoX, 10, delta
+      objeto.position.x,
+      destinoX,
+      10,
+      delta
     );
 
     objeto.position.y = MathUtils.damp(
-      objeto.position.y, destinoY, 10, delta
+      objeto.position.y,
+      destinoY,
+      10,
+      delta
     );
 
     objeto.position.z = MathUtils.damp(
-      objeto.position.z, destinoZ, 10, delta
+      objeto.position.z,
+      destinoZ,
+      10,
+      delta
     );
 
     objeto.rotation.x = MathUtils.damp(
-      objeto.rotation.x, rotacionX, 10, delta
+      objeto.rotation.x,
+      rotacionX,
+      10,
+      delta
     );
 
     objeto.rotation.y = MathUtils.damp(
-      objeto.rotation.y, rotacionY, 10, delta
+      objeto.rotation.y,
+      rotacionY,
+      10,
+      delta
     );
 
     objeto.rotation.z = MathUtils.damp(
-      objeto.rotation.z, rotacionZ, 10, delta
+      objeto.rotation.z,
+      rotacionZ,
+      10,
+      delta
     );
 
     objeto.scale.setScalar(
@@ -166,43 +216,12 @@ export default function Carta3D({
     ? "#50e5eb"
     : "#a9854f";
 
-  function usarCarta(evento) {
-    evento.stopPropagation();
-
-    const objeto = grupo.current;
-
-    if (!objeto || enMovimiento || !puedeUsarse) return;
-
-    // Guardamos la pose exacta al pulsar USAR.
-    // Así el vuelo comienza aquí, aunque cambie la distribución de la mano.
-    const origenVisual = {
-      posicion: objeto
-        .getWorldPosition(new Vector3())
-        .toArray(),
-
-      rotacion: objeto
-        .getWorldQuaternion(new Quaternion())
-        .toArray(),
-
-      escala: objeto.getWorldScale(new Vector3()).x,
-    };
-
-    alUsar(carta, origenVisual);
-  }
-
   return (
     <group
       ref={grupo}
       name={`carta-${carta.id}`}
       position={posicionInicial}
       rotation={rotacionInicial}
-      onPointerDown={(evento) => {
-        if (inspeccionando) {
-          iniciarGiro(evento);
-        } else {
-          iniciarArrastre(evento);
-        }
-      }}
       onClick={(evento) => {
         evento.stopPropagation();
 
@@ -212,6 +231,13 @@ export default function Carta3D({
           !ignorarClick()
         ) {
           alSeleccionar(carta.id);
+        }
+      }}
+      onPointerDown={(evento) => {
+        if (inspeccionando) {
+          iniciarGiro(evento);
+        } else {
+          iniciarArrastre(evento);
         }
       }}
       onPointerOver={(evento) => {
@@ -226,20 +252,18 @@ export default function Carta3D({
       {puedeUsarse &&
         !seleccionada &&
         !enMovimiento &&
-        !arrastrando && (
-          <BrilloCarta />
-        )}
+        !arrastrando && <BrilloCarta />}
 
       <CuerpoCarta
         colorMarco={colorBorde}
         intensidadBrillo={
-          inspeccionando ? 0.45 : carta.esDefensa ? 0.2 : 0
+          seleccionada ? 0.45 : carta.esDefensa ? 0.2 : 0
         }
       />
 
+      {/* El texto pertenece a la superficie 3D de la carta. */}
       <mesh position={[0, 0, 0.012]}>
         <planeGeometry args={[1.23, 1.81]} />
-
         <meshStandardMaterial
           map={textura}
           roughness={0.9}
@@ -258,9 +282,9 @@ export default function Carta3D({
               className="cerrar-carta"
               type="button"
               aria-label={`Cerrar vista de ${carta.nombre}`}
-              onPointerDown={(evento) => {
-                evento.stopPropagation();
-              }}
+              onPointerDown={(evento) =>
+                evento.stopPropagation()
+              }
               onClick={(evento) => {
                 evento.stopPropagation();
                 alSeleccionar(null);
@@ -280,12 +304,32 @@ export default function Carta3D({
               <button
                 className="usar-carta"
                 type="button"
-                onPointerDown={(evento) => {
+                onPointerDown={(evento) =>
+                  evento.stopPropagation()
+                }
+                onClick={(evento) => {
                   evento.stopPropagation();
+
+                  const objeto = grupo.current;
+
+                  if (!objeto) {
+                    return;
+                  }
+
+                  alUsar(carta, {
+                    posicion: objeto
+                      .getWorldPosition(new Vector3())
+                      .toArray(),
+                    rotacion: objeto
+                      .getWorldQuaternion(new Quaternion())
+                      .toArray(),
+                    escala: objeto.getWorldScale(
+                      new Vector3()
+                    ).x,
+                  });
                 }}
-                onClick={usarCarta}
               >
-                USAR
+                {textoAccion}
               </button>
             </Html>
           )}

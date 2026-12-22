@@ -7,6 +7,10 @@ import Carta3D from "./Carta3D";
 import ZonasJugadores from "./ZonasJugadores";
 
 function ContenidoEscena({
+  equipo = null,
+  cartasEquipables = [],
+  alEquiparCarta,
+  alCambiarArrastreEquipo,
   jugadores = [],
   altoCabecera = 200,
   cartas,
@@ -48,8 +52,7 @@ function ContenidoEscena({
     referencia.position.set(0, 6.5, 7.5);
     referencia.lookAt(0, 0, 1.5);
 
-    // Extendemos la escena hasta los paneles de jugadores,
-    // conservando el encuadre que ya tenía la mesa.
+    // Extendemos la escena hasta la cabecera sin cambiar la mesa.
     referencia.setViewOffset(
       size.width,
       altoMesa,
@@ -106,8 +109,6 @@ function ContenidoEscena({
   const distribucion = cartas.map((carta, indice) => {
     const desplazamiento = indice - (cartas.length - 1) / 2;
 
-    // Limitamos la profundidad para que una mano grande
-    // no acerque demasiado las cartas a la cámara.
     const pasoProfundidad = Math.min(
       encuadre.escalaMano * 0.12,
       0.6 / Math.max(1, cartas.length - 1)
@@ -141,13 +142,25 @@ function ContenidoEscena({
     (elemento) => elemento.posicion
   );
 
-  // Conservamos la misma instancia de la carta mientras
-  // pasa de la mano a una animación de salida.
+  // Conservamos la misma carta al pasar de la mano
+  // al vuelo y, finalmente, al hueco de equipo.
   const cartasVisibles = [
     ...distribucion.map((elemento, indiceMano) => ({
       ...elemento,
       indiceMano,
     })),
+    ...(equipo
+      ? [
+          {
+            carta: equipo,
+            posicion: [0, 0, 0],
+            escala: 1,
+            inclinacion: 0,
+            indiceMano: -1,
+            zonaReposo: "zona-equipo-ignacio",
+          },
+        ]
+      : []),
     ...Object.values(cartasEnTransito).map((carta) => ({
       carta,
       posicion: [0, 0, 0],
@@ -214,6 +227,7 @@ function ContenidoEscena({
           escala,
           inclinacion,
           indiceMano,
+          zonaReposo,
         }) => (
           <Carta3D
             key={carta.id}
@@ -221,7 +235,20 @@ function ContenidoEscena({
             posicion={posicion}
             indiceMano={indiceMano}
             posicionesMano={posicionesMano}
-            alReordenar={alReordenarCarta}
+            alReordenar={
+              indiceMano >= 0 ? alReordenarCarta : undefined
+            }
+            zonaReposo={zonaReposo}
+            puedeEquiparse={cartasEquipables.includes(carta.id)}
+            alEquipar={alEquiparCarta}
+            alCambiarArrastreEquipo={alCambiarArrastreEquipo}
+            textoAccion={
+              carta.id === equipo?.id
+                ? "DESEQUIPAR"
+                : carta.categoria === "EQUIPO"
+                  ? "EQUIPAR"
+                  : "USAR"
+            }
             movimiento={movimientosCartas[carta.id]}
             alFinalizarMovimiento={alFinalizarMovimiento}
             inclinacion={inclinacion}

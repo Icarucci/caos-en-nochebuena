@@ -256,4 +256,93 @@
   top: 50%;
   transform-origin: center;
   container-type: size;
+}/* Espacio para la carta de equipo en el panel propio. */
+.panel-propio {
+  background: none;
+  box-shadow: 0 5px 18px #0005;
+  isolation: isolate;
+}
+
+/* Conservamos el fondo del panel y dejamos libre el hueco
+   para mostrar la carta 3D que se coloca allí. */
+.panel-propio::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(140deg, #23342bf5, #101e19f5);
+
+  mask-image:
+    linear-gradient(#fff, #fff),
+    linear-gradient(#fff, #fff);
+
+  mask-size:
+    100% 100%,
+    var(--hueco-ancho, 0px) var(--hueco-alto, 0px);
+
+  mask-position:
+    0 0,
+    var(--hueco-x, 0px) var(--hueco-y, 0px);
+
+  mask-repeat: no-repeat;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.ficha-propia {
+  background: #182d24f5;
+  border-radius: 10px;
+  padding: 8px;
+}
+
+.recursos-propios {
+  grid-template-columns: minmax(0, 1fr) 108px;
+  align-items: start;
+}
+
+.ficha-habilidad {
+  background: #182d24f5;
+  border-radius: 8px;
+}
+
+.ficha-equipo {
+  align-items: center;
+}
+
+.ficha-equipo > strong {
+  font-size: 11px;
+  background: #182d24f5;
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+
+.hueco-equipo {
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 127px;
+  padding: 0;
+  border: 1px dashed #c6a46799;
+  border-radius: 8px;
+  color: #ddc99f;
+  background: transparent;
+  font: 11px/1.4 Georgia;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.hueco-equipo--disponible {
+  border: 2px solid #ffe19a;
+  box-shadow: 0 0 15px #ffce65;
+}
+
+.hueco-equipo:focus-visible {
+  outline: 2px solid #ffe19a;
+  outline-offset: 3px;
+}
+
+/* La indicación se oculta mientras previsualizamos la carta. */
+.hueco-equipo[data-previsualizando] > span {
+  visibility: hidden;
 }

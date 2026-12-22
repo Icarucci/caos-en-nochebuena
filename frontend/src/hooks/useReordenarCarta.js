@@ -5,7 +5,7 @@ import {
   useState,
 } from "react";
 import { useThree } from "@react-three/fiber";
-import { MathUtils, Vector3 } from "three";
+import { MathUtils, Quaternion, Vector3 } from "three";
 
 export default function useReordenarCarta({
   grupo,
@@ -14,13 +14,15 @@ export default function useReordenarCarta({
   posicionesMano = [],
   habilitado,
   alReordenar,
+  puedeEquiparse = false,
+  alEquipar,
+  alCambiarArrastreEquipo,
 }) {
-  const { camera, gl } = useThree();
+  const { camera, gl, scene } = useThree();
 
   const [arrastrando, setArrastrando] = useState(false);
   const gesto = useRef(null);
   const bloquearClick = useRef(false);
-
   const posicionArrastre = useRef(new Vector3());
   const escalaArrastre = useRef(1);
 
@@ -29,25 +31,42 @@ export default function useReordenarCarta({
     indiceMano,
     posicionesMano,
     alReordenar,
+    puedeEquiparse,
+    alEquipar,
+    alCambiarArrastreEquipo,
   });
 
-  // Cambiar el orden actualiza los destinos sin interrumpir el gesto.
   useLayoutEffect(() => {
     datos.current = {
       cartaId,
       indiceMano,
       posicionesMano,
       alReordenar,
+      puedeEquiparse,
+      alEquipar,
+      alCambiarArrastreEquipo,
     };
-  }, [cartaId, indiceMano, posicionesMano, alReordenar]);
+  }, [
+    cartaId,
+    indiceMano,
+    posicionesMano,
+    alReordenar,
+    puedeEquiparse,
+    alEquipar,
+    alCambiarArrastreEquipo,
+  ]);
 
   useEffect(() => {
-    if (!habilitado) return;
+    if (!habilitado) {
+      return;
+    }
 
     function soltar(evento) {
       const actual = gesto.current;
 
-      if (!actual) return;
+      if (!actual) {
+        return;
+      }
 
       if (
         evento?.pointerId != null &&
@@ -56,9 +75,54 @@ export default function useReordenarCarta({
         return;
       }
 
-      gesto.current = null;
-      setArrastrando(false);
+      const espacio = document.getElementById(
+        "hueco-equipo-ignacio"
+      );
 
+      const rect = espacio?.getBoundingClientRect();
+
+      const dentro =
+        rect &&
+        evento &&
+        evento.clientX >= rect.left &&
+        evento.clientX <= rect.right &&
+        evento.clientY >= rect.top &&
+        evento.clientY <= rect.bottom;
+
+      const entregar =
+        evento?.type === "pointerup" &&
+        actual.movido &&
+        dentro &&
+        datos.current.puedeEquiparse;
+
+      const objeto = grupo.current;
+
+      const origenVisual =
+        entregar && objeto
+          ? {
+              posicion: objeto
+                .getWorldPosition(new Vector3())
+                .toArray(),
+              rotacion: objeto
+                .getWorldQuaternion(new Quaternion())
+                .toArray(),
+              escala: objeto.getWorldScale(new Vector3()).x,
+            }
+          : null;
+
+      espacio?.removeAttribute("data-previsualizando");
+
+      gesto.current = null;
+      datos.current.alCambiarArrastreEquipo?.(null);
+
+      if (entregar) {
+        datos.current.alEquipar?.(
+          datos.current.cartaId,
+          origenVisual
+        );
+      }
+
+      setArrastrando(false);
       gl.domElement.style.cursor = actual.cursorAnterior;
 
       if (actual.capturador.hasPointerCapture(actual.id)) {
@@ -69,33 +133,39 @@ export default function useReordenarCarta({
     function mover(evento) {
       const actual = gesto.current;
 
-      if (!actual || evento.pointerId !== actual.id) return;
+      if (!actual || evento.pointerId !== actual.id) {
+        return;
+      }
 
-      // Una pequeña vibración del mouse o dedo sigue siendo un clic.
+      // Un movimiento pequeño sigue contando como clic.
       if (!actual.movido) {
         const distancia = Math.hypot(
           evento.clientX - actual.x,
           evento.clientY - actual.y
         );
 
-        if (distancia < 6) return;
+        if (distancia < 6) {
+          return;
+        }
 
         actual.movido = true;
         bloquearClick.current = true;
         setArrastrando(true);
+
+        if (datos.current.puedeEquiparse) {
+          datos.current.alCambiarArrastreEquipo?.(
+            datos.current.cartaId
+          );
+        }
 
         gl.domElement.style.cursor = "grabbing";
       }
 
       const limites = gl.domElement.getBoundingClientRect();
 
-      // Proyectamos los lugares de la mano sobre la pantalla.
       const centros = datos.current.posicionesMano.map(
         (posicion) =>
-          new Vector3()
-            .fromArray(posicion)
-            .project(camera)
-            .x
+          new Vector3().fromArray(posicion).project(camera).x
       );
 
       if (!centros.length) {
@@ -104,25 +174,104 @@ export default function useReordenarCarta({
       }
 
       const cursorX =
-        (evento.clientX - limites.left)
-        / limites.width * 2 - 1;
+        ((evento.clientX - limites.left) / limites.width) *
+          2 -
+        1;
 
-      // La carta permanece dentro de los extremos de la mano.
-      const centroX = MathUtils.clamp(
-        cursorX + actual.desfaseX,
-        Math.min(...centros),
-        Math.max(...centros)
-      );
+      const cursorY =
+        1 -
+        ((evento.clientY - limites.top) / limites.height) *
+          2;
+
+      const fueraDeFila =
+        datos.current.puedeEquiparse &&
+        (
+          Math.abs(
+            cursorY + actual.desfaseY - actual.altura
+          ) > 0.1 ||
+          actual.fueraDeFila
+        );
+
+      actual.fueraDeFila = fueraDeFila;
+
+      const centroX = fueraDeFila
+        ? cursorX + actual.desfaseX
+        : MathUtils.clamp(
+            cursorX + actual.desfaseX,
+            Math.min(...centros),
+            Math.max(...centros)
+          );
 
       posicionArrastre.current
-        .set(centroX, actual.altura, actual.profundidad)
+        .set(
+          centroX,
+          fueraDeFila
+            ? cursorY + actual.desfaseY
+            : actual.altura,
+          actual.profundidad
+        )
         .unproject(camera);
 
       grupo.current?.parent?.worldToLocal(
         posicionArrastre.current
       );
 
-      // Encontramos el lugar más cercano al centro de la carta.
+      // Al salir del espacio de equipo recupera su tamaño.
+      escalaArrastre.current = actual.escalaNormal;
+
+      const espacio = document.getElementById(
+        "hueco-equipo-ignacio"
+      );
+
+      const rect = espacio?.getBoundingClientRect();
+
+      const dentro =
+        datos.current.puedeEquiparse &&
+        rect &&
+        evento.clientX >= rect.left &&
+        evento.clientX <= rect.right &&
+        evento.clientY >= rect.top &&
+        evento.clientY <= rect.bottom;
+
+      const zonaEquipo = dentro
+        ? scene.getObjectByName("zona-equipo-ignacio")
+        : null;
+
+      espacio?.toggleAttribute(
+        "data-previsualizando",
+        Boolean(zonaEquipo)
+      );
+
+      if (zonaEquipo) {
+        // Previsualizamos su ubicación y tamaño final.
+        // Todavía no se confirma la acción de equipar.
+        zonaEquipo.getWorldPosition(
+          posicionArrastre.current
+        );
+
+        escalaArrastre.current = zonaEquipo.getWorldScale(
+          new Vector3()
+        ).x;
+
+        if (grupo.current?.parent) {
+          grupo.current.parent.worldToLocal(
+            posicionArrastre.current
+          );
+
+          escalaArrastre.current /=
+            grupo.current.parent.getWorldScale(
+              new Vector3()
+            ).x;
+        }
+
+        return;
+      }
+
+      // Fuera de la fila no modificamos el orden de la mano.
+      if (fueraDeFila) {
+        return;
+      }
+
       let destino = 0;
 
       for (let indice = 1; indice < centros.length; indice++) {
@@ -159,7 +308,7 @@ export default function useReordenarCarta({
 
       soltar();
     };
-  }, [habilitado, camera, gl, grupo]);
+  }, [habilitado, camera, gl, scene, grupo]);
 
   function iniciarArrastre(evento) {
     if (
@@ -177,15 +326,15 @@ export default function useReordenarCarta({
 
     const objeto = grupo.current;
     const limites = gl.domElement.getBoundingClientRect();
-
     const centro = objeto.getWorldPosition(new Vector3());
     const proyectado = centro.clone().project(camera);
 
-    const posicionCamara =
-      camera.getWorldPosition(new Vector3());
+    const posicionCamara = camera.getWorldPosition(
+      new Vector3()
+    );
 
-    // Adelantamos ligeramente la carta conservando su tamaño visual.
-    const elevado = centro.clone()
+    const elevado = centro
+      .clone()
       .sub(posicionCamara)
       .multiplyScalar(0.9)
       .add(posicionCamara);
@@ -199,13 +348,22 @@ export default function useReordenarCarta({
       id: evento.pointerId,
       x: evento.clientX,
       y: evento.clientY,
-
-      // Conserva el punto por donde agarramos la carta.
-      desfaseX: proyectado.x - (
-        (evento.clientX - limites.left)
-        / limites.width * 2 - 1
-      ),
-
+      desfaseX:
+        proyectado.x -
+        (
+          ((evento.clientX - limites.left) / limites.width) *
+            2 -
+          1
+        ),
+      desfaseY:
+        proyectado.y -
+        (
+          1 -
+          ((evento.clientY - limites.top) / limites.height) *
+            2
+        ),
+      escalaNormal: escalaArrastre.current,
+      fueraDeFila: false,
       altura: proyectado.y,
       profundidad: elevado.project(camera).z,
       ultimoIndice: datos.current.indiceMano,
