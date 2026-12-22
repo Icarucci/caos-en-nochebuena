@@ -2,33 +2,37 @@ import { useMemo } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { PerspectiveCamera as CamaraPerspectiva } from "@react-three/drei";
 import { MathUtils, PerspectiveCamera, Vector3 } from "three";
-
 import Mesa from "./Mesa";
 import Carta3D from "./Carta3D";
+import ZonasJugadores from "./ZonasJugadores";
 
 function ContenidoEscena({
+  jugadores = [],
+  altoCabecera = 200,
   cartas,
-  ultimaDescartada = null,
   cartaSeleccionada,
   alSeleccionarCarta,
   alUsarCarta,
-  alReordenarCarta,
   cartasUtilizables = [],
   movimientosCartas = {},
   cartasEnTransito = {},
   alFinalizarMovimiento,
+  alReordenarCarta,
+  ultimaDescartada = null,
 }) {
   const { size } = useThree();
 
   const encuadre = useMemo(() => {
-    const aspecto = size.width / Math.max(1, size.height);
+    const altoMesa = Math.max(1, size.height - altoCabecera);
+    const aspecto = size.width / altoMesa;
 
     const fov = MathUtils.clamp(
       MathUtils.radToDeg(
-        2 * Math.atan(
-          Math.tan(MathUtils.degToRad(36) / 2)
-            * 2.8 / aspecto
-        )
+        2 *
+          Math.atan(
+            (Math.tan(MathUtils.degToRad(36) / 2) * 2.8) /
+              aspecto
+          )
       ),
       18,
       65
@@ -44,18 +48,32 @@ function ContenidoEscena({
     referencia.position.set(0, 6.5, 7.5);
     referencia.lookAt(0, 0, 1.5);
 
-    const direccion =
-      referencia.getWorldDirection(new Vector3());
+    // Extendemos la escena hasta los paneles de jugadores,
+    // conservando el encuadre que ya tenía la mesa.
+    referencia.setViewOffset(
+      size.width,
+      altoMesa,
+      0,
+      -altoCabecera,
+      size.width,
+      size.height
+    );
 
-    const arriba = new Vector3(0, 1, 0)
-      .applyQuaternion(referencia.quaternion);
+    const direccion = referencia.getWorldDirection(
+      new Vector3()
+    );
+
+    const arriba = new Vector3(0, 1, 0).applyQuaternion(
+      referencia.quaternion
+    );
 
     const altura =
       2 * 6 * Math.tan(MathUtils.degToRad(fov) / 2);
 
-    const escalaMano = altura * 0.38 / 1.96;
+    const escalaMano = (altura * 0.38) / 1.96;
 
-    const centroMano = referencia.position.clone()
+    const centroMano = referencia.position
+      .clone()
       .addScaledVector(direccion, 6)
       .addScaledVector(arriba, -altura * 0.25);
 
@@ -66,8 +84,8 @@ function ContenidoEscena({
       1.36 * escalaMano * 0.78,
       Math.max(
         0,
-        (altura * aspecto * 0.49 - 1.56 * escalaMano)
-          / Math.max(1, cartas.length - 1)
+        (altura * aspecto * 0.49 - 1.56 * escalaMano) /
+          Math.max(1, cartas.length - 1)
       )
     );
 
@@ -77,37 +95,35 @@ function ContenidoEscena({
       haciaCamara: direccion.clone().negate(),
       escalaMano,
       separacion,
-      inspeccion: referencia.position.clone()
+      inspeccion: referencia.position
+        .clone()
         .addScaledVector(direccion, 4)
         .toArray(),
-      escalaInspeccion: alturaInspeccion * 0.78 / 1.96,
+      escalaInspeccion: (alturaInspeccion * 0.78) / 1.96,
     };
-  }, [size.width, size.height, cartas.length]);
+  }, [size.width, size.height, cartas.length, altoCabecera]);
 
-  // Solo las cartas disponibles ocupan lugares en la mano.
   const distribucion = cartas.map((carta, indice) => {
-    const desplazamiento =
-      indice - (cartas.length - 1) / 2;
+    const desplazamiento = indice - (cartas.length - 1) / 2;
 
+    // Limitamos la profundidad para que una mano grande
+    // no acerque demasiado las cartas a la cámara.
     const pasoProfundidad = Math.min(
       encuadre.escalaMano * 0.12,
       0.6 / Math.max(1, cartas.length - 1)
     );
 
-    const profundidad =
-      desplazamiento * pasoProfundidad;
-
+    const profundidad = desplazamiento * pasoProfundidad;
     const factorPerspectiva = (6 - profundidad) / 6;
 
-    const posicion = encuadre.centroMano.clone()
-      .addScaledVector(
-        encuadre.haciaCamara,
-        profundidad
-      );
+    const posicion = encuadre.centroMano
+      .clone()
+      .addScaledVector(encuadre.haciaCamara, profundidad);
 
-    posicion.x += desplazamiento
-      * encuadre.separacion
-      * factorPerspectiva;
+    posicion.x +=
+      desplazamiento *
+      encuadre.separacion *
+      factorPerspectiva;
 
     return {
       carta,
@@ -125,14 +141,13 @@ function ContenidoEscena({
     (elemento) => elemento.posicion
   );
 
-  // Una única lista conserva las claves de los objetos.
-  // La carta usada continúa visible aunque ya salió de la mano.
+  // Conservamos la misma instancia de la carta mientras
+  // pasa de la mano a una animación de salida.
   const cartasVisibles = [
     ...distribucion.map((elemento, indiceMano) => ({
       ...elemento,
       indiceMano,
     })),
-
     ...Object.values(cartasEnTransito).map((carta) => ({
       carta,
       posicion: [0, 0, 0],
@@ -142,10 +157,16 @@ function ContenidoEscena({
     })),
   ];
 
+  const aspectoMesa =
+    size.width / Math.max(1, size.height - altoCabecera);
+
   return (
     <>
       <CamaraPerspectiva
         makeDefault
+        manual
+        aspect={encuadre.referencia.aspect}
+        view={encuadre.referencia.view}
         position={[0, 6.5, 7.5]}
         rotation={[encuadre.referencia.rotation.x, 0, 0]}
         fov={encuadre.referencia.fov}
@@ -172,7 +193,7 @@ function ContenidoEscena({
 
       <Mesa
         desplazamientoMazos={MathUtils.clamp(
-          (size.width / Math.max(1, size.height) - 2.4) * 4,
+          (aspectoMesa - 2.4) * 4,
           0,
           2.5
         )}
@@ -183,6 +204,8 @@ function ContenidoEscena({
         escalaInspeccion={encuadre.escalaInspeccion}
         rotacionInspeccion={encuadre.referencia.rotation.x}
       />
+
+      <ZonasJugadores jugadores={jugadores} />
 
       {cartasVisibles.map(
         ({
@@ -198,9 +221,7 @@ function ContenidoEscena({
             posicion={posicion}
             indiceMano={indiceMano}
             posicionesMano={posicionesMano}
-            alReordenar={
-              indiceMano >= 0 ? alReordenarCarta : undefined
-            }
+            alReordenar={alReordenarCarta}
             movimiento={movimientosCartas[carta.id]}
             alFinalizarMovimiento={alFinalizarMovimiento}
             inclinacion={inclinacion}
@@ -210,16 +231,11 @@ function ContenidoEscena({
             seleccionada={cartaSeleccionada === carta.id}
             alSeleccionar={alSeleccionarCarta}
             alUsar={alUsarCarta}
-            puedeUsarse={
-              indiceMano >= 0 &&
-              cartasUtilizables.includes(carta.id)
-            }
+            puedeUsarse={cartasUtilizables.includes(carta.id)}
             escalaEnMano={escala}
             posicionAmpliada={encuadre.inspeccion}
             escalaAmpliada={encuadre.escalaInspeccion}
-            rotacionAmpliada={
-              encuadre.referencia.rotation.x
-            }
+            rotacionAmpliada={encuadre.referencia.rotation.x}
           />
         )
       )}

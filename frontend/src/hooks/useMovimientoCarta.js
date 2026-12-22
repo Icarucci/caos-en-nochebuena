@@ -35,7 +35,9 @@ export default function useMovimientoCarta({
     transcurrido: 0,
     inicio: new Vector3(),
     destino: new Vector3(),
+    control: new Vector3(),
     caja: new Box3(),
+    usaControl: false,
     giroInicio: new Quaternion(),
     giroDestino: new Quaternion(),
     giroPadre: new Quaternion(),
@@ -44,18 +46,23 @@ export default function useMovimientoCarta({
     escalaDestino: 1,
   });
 
-  useFrame(({ scene }, delta) => {
+  useFrame(({ scene, camera, size }, delta) => {
     const objeto = grupo.current;
 
-    controlaTransformacion.current =
-      Boolean(objeto && movimiento);
+    controlaTransformacion.current = Boolean(
+      objeto && movimiento
+    );
 
-    if (!objeto || !movimiento) return;
+    if (!objeto || !movimiento) {
+      return;
+    }
 
     const actual = estado.current;
 
     // Conservamos la pose final hasta que React retire el movimiento.
-    if (actual.terminada === movimiento.id) return;
+    if (actual.terminada === movimiento.id) {
+      return;
+    }
 
     function finalizar() {
       actual.terminada = movimiento.id;
@@ -63,22 +70,29 @@ export default function useMovimientoCarta({
     }
 
     function leerZona(zona, posicion, giro, margen) {
-      const referencia =
-        scene.getObjectByName(nombreZona(zona));
+      const referencia = scene.getObjectByName(
+        nombreZona(zona)
+      );
 
-      if (!referencia) return null;
+      if (!referencia) {
+        return null;
+      }
 
       actual.caja.setFromObject(referencia);
 
-      if (actual.caja.isEmpty()) return null;
+      if (actual.caja.isEmpty()) {
+        return null;
+      }
 
       actual.caja.getCenter(posicion);
-      posicion.y = actual.caja.max.y + margen;
 
       const esMonton =
         zona.zona === "MAZO" || zona.zona === "DESCARTE";
 
       if (esMonton) {
+        // La carta comienza o termina sobre la pila.
+        posicion.y = actual.caja.max.y + margen;
+
         giro.setFromEuler(
           actual.euler.set(-Math.PI / 2, 0, 0)
         );
@@ -90,12 +104,13 @@ export default function useMovimientoCarta({
       if (objeto.parent) {
         objeto.parent.worldToLocal(posicion);
         objeto.parent.getWorldQuaternion(actual.giroPadre);
+
         giro.premultiply(actual.giroPadre.invert());
       }
 
       return (
-        actual.caja.max.x - actual.caja.min.x
-      ) / 1.36;
+        (actual.caja.max.x - actual.caja.min.x) / 1.36
+      );
     }
 
     const haciaMano = movimiento.destino.zona === "MANO";
@@ -103,6 +118,30 @@ export default function useMovimientoCarta({
     if (actual.id !== movimiento.id) {
       actual.id = movimiento.id;
       actual.transcurrido = 0;
+
+      actual.usaControl =
+        haciaMano && movimiento.origen.zona === "MANO";
+
+      if (actual.usaControl) {
+        // Guiamos la transferencia hacia el centro de la mesa.
+        const profundidad = camera
+          .getWorldDirection(new Vector3())
+          .multiplyScalar(6)
+          .add(camera.getWorldPosition(new Vector3()))
+          .project(camera).z;
+
+        const altoCabecera = -(camera.view?.offsetY ?? 0);
+
+        actual.control
+          .set(
+            -0.3,
+            1 - (2 * (altoCabecera + 40)) / size.height,
+            profundidad
+          )
+          .unproject(camera);
+
+        objeto.parent?.worldToLocal(actual.control);
+      }
 
       if (haciaMano) {
         const escala = leerZona(
@@ -119,7 +158,7 @@ export default function useMovimientoCarta({
 
         actual.escalaInicio = escala;
       } else {
-        // Una carta usada parte de donde estaba al pulsar USAR.
+        // La salida comienza donde se estaba mostrando la carta.
         if (movimiento.origenVisual) {
           const origen = movimiento.origenVisual;
 
@@ -129,7 +168,6 @@ export default function useMovimientoCarta({
 
           if (objeto.parent) {
             objeto.parent.worldToLocal(actual.inicio);
-
             objeto.parent.getWorldQuaternion(
               actual.giroPadre
             );
@@ -139,9 +177,7 @@ export default function useMovimientoCarta({
             );
 
             actual.escalaInicio /=
-              objeto.parent.getWorldScale(
-                actual.destino
-              ).x;
+              objeto.parent.getWorldScale(actual.destino).x;
           }
         } else {
           actual.inicio.copy(objeto.position);
@@ -173,7 +209,7 @@ export default function useMovimientoCarta({
       return;
     }
 
-    // La mano puede redistribuirse mientras llegan otras cartas.
+    // La mano puede reorganizarse mientras llega la carta.
     if (haciaMano) {
       actual.destino.fromArray(posicionMano);
 
@@ -193,13 +229,30 @@ export default function useMovimientoCarta({
 
     const avance = MathUtils.smootherstep(progreso, 0, 1);
 
-    objeto.position.lerpVectors(
-      actual.inicio,
-      actual.destino,
-      avance
-    );
+    if (actual.usaControl) {
+      // Trayectoria curva desde el panel del otro jugador.
+      objeto.position
+        .copy(actual.inicio)
+        .multiplyScalar((1 - avance) ** 2);
 
-    // Pequeño arco para elevar la carta durante el recorrido.
+      objeto.position.addScaledVector(
+        actual.control,
+        2 * (1 - avance) * avance
+      );
+
+      objeto.position.addScaledVector(
+        actual.destino,
+        avance ** 2
+      );
+    } else {
+      objeto.position.lerpVectors(
+        actual.inicio,
+        actual.destino,
+        avance
+      );
+    }
+
+    // Agregamos una pequeña elevación durante el recorrido.
     objeto.position.setY(
       objeto.position.y + Math.sin(Math.PI * avance) * 0.5
     );

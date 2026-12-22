@@ -1,5 +1,4 @@
 import { useState } from "react";
-
 import EscenaJuego from "./componentes/EscenaJuego";
 import FilaJugadores from "./componentes/FilaJugadores";
 import RelojPartida from "./componentes/RelojPartida";
@@ -7,10 +6,11 @@ import PanelJugadorPropio from "./componentes/PanelJugadorPropio";
 import PanelActividad from "./componentes/PanelActividad";
 import AvisoAccion from "./componentes/AvisoAccion";
 import PantallaAdaptable from "./componentes/PantallaAdaptable";
-
 import "./App.css";
 
-// Datos de demostración: todavía no representan una partida real.
+const ALTO_CABECERA = 200;
+
+// Datos de demostración. Todavía no representan una partida real.
 const CARTAS_DE_PRUEBA = [
   {
     id: "bola",
@@ -19,8 +19,8 @@ const CARTAS_DE_PRUEBA = [
     categoria: "ATAQUE",
     esDefensa: false,
     descripcion:
-      "Lanzá una bola a otro jugador. Si no la bloquea o devuelve, "
-      + "le quita una vida.",
+      "Lanzá una bola a otro jugador. Si no la bloquea o devuelve, " +
+      "le quita una vida.",
   },
   {
     id: "esquivar",
@@ -56,16 +56,13 @@ const CARTAS_DE_PRUEBA = [
     categoria: "DESEQUIPAR",
     esDefensa: false,
     descripcion:
-      "Robá el equipo activo de otro jugador y guardalo en tu mano. "
-      + "No se equipa automáticamente.",
+      "Robá el equipo activo de otro jugador y guardalo en tu mano. " +
+      "No se equipa automáticamente.",
   },
 ];
 
 const DESCARTE_INICIAL = [
-  {
-    ...CARTAS_DE_PRUEBA[0],
-    id: "descarte-inicial",
-  },
+  { ...CARTAS_DE_PRUEBA[0], id: "descarte-inicial" },
 ];
 
 const JUGADORES_DE_PRUEBA = [
@@ -128,6 +125,13 @@ const JUGADORES_DE_PRUEBA = [
   },
 ];
 
+const CANTIDADES_INICIALES = Object.fromEntries(
+  JUGADORES_DE_PRUEBA.map((jugador) => [
+    jugador.id,
+    jugador.cartas,
+  ])
+);
+
 const MENSAJES_INICIALES = [
   {
     id: 1,
@@ -150,34 +154,29 @@ const MENSAJES_INICIALES = [
 const HABILIDAD_PROPIA = {
   nombre: "Zafaroni",
   descripcion:
-    "Cuando una Bola de nieve esté por quitarte una vida, "
-    + "podés descartar tu equipo para bloquearla.",
+    "Cuando una Bola de nieve esté por quitarte una vida, " +
+    "podés descartar tu equipo para bloquearla.",
 };
 
 export default function App() {
   const [cartaSeleccionada, setCartaSeleccionada] = useState(null);
   const [cartas, setCartas] = useState(CARTAS_DE_PRUEBA);
+  const [cartasOtros, setCartasOtros] = useState(CANTIDADES_INICIALES);
   const [descarte, setDescarte] = useState(DESCARTE_INICIAL);
-
-  // Los movimientos son independientes del orden de la mano.
   const [movimientosCartas, setMovimientosCartas] = useState({});
-
-  // Conserva visibles las cartas que ya salieron de la mano
-  // y todavía no llegaron a su destino.
   const [cartasEnTransito, setCartasEnTransito] = useState({});
-
   const [ataquePendiente, setAtaquePendiente] = useState(true);
   const [vidas, setVidas] = useState(3);
   const [mensajes, setMensajes] = useState(MENSAJES_INICIALES);
   const [resultado, setResultado] = useState("");
 
-  // Permisos exclusivos de esta escena de demostración.
+  // Permisos locales de la demostración.
+  // Al conectar Spring Boot, los permisos vendrán del servidor.
   const cartasUtilizables = ataquePendiente
     ? cartas
         .filter(
           (carta) =>
-            carta.esDefensa &&
-            !movimientosCartas[carta.id]
+            carta.esDefensa && !movimientosCartas[carta.id]
         )
         .map((carta) => carta.id)
     : [];
@@ -185,18 +184,16 @@ export default function App() {
   const jugadores = JUGADORES_DE_PRUEBA.map((jugador) =>
     jugador.id === "ignacio"
       ? { ...jugador, vidas, cartas: cartas.length }
-      : jugador
+      : { ...jugador, cartas: cartasOtros[jugador.id] }
   );
 
   const ultimaDescartada = descarte.at(-1) ?? null;
 
-  const carta = cartas.find(
-    (elemento) => elemento.id === cartaSeleccionada
-  ) ?? (
-    ultimaDescartada?.id === cartaSeleccionada
+  const carta =
+    cartas.find((elemento) => elemento.id === cartaSeleccionada) ??
+    (ultimaDescartada?.id === cartaSeleccionada
       ? ultimaDescartada
-      : null
-  );
+      : null);
 
   function agregarMensaje(texto, autor = null) {
     setMensajes((anteriores) => [
@@ -211,22 +208,18 @@ export default function App() {
   }
 
   function manejarUsoCarta(cartaElegida, origenVisual) {
-    if (!cartasUtilizables.includes(cartaElegida.id)) return;
+    if (!cartasUtilizables.includes(cartaElegida.id)) {
+      return;
+    }
+
+    const texto = `Ignacio eligió ${cartaElegida.nombre}.`;
 
     const movimiento = {
       id: crypto.randomUUID(),
       cartaId: cartaElegida.id,
-      origen: {
-        zona: "MANO",
-        jugadorId: "ignacio",
-      },
-      destino: {
-        zona: "DESCARTE",
-        jugadorId: null,
-      },
-
-      // Pose capturada por Carta3D al pulsar USAR.
+      origen: { zona: "MANO", jugadorId: "ignacio" },
       origenVisual,
+      destino: { zona: "DESCARTE", jugadorId: null },
     };
 
     setMovimientosCartas((actuales) => ({
@@ -234,20 +227,17 @@ export default function App() {
       [cartaElegida.id]: movimiento,
     }));
 
-    // La carta sigue dibujándose mientras viaja.
+    // La conservamos visible mientras viaja hacia el descarte.
     setCartasEnTransito((actuales) => ({
       ...actuales,
       [cartaElegida.id]: cartaElegida,
     }));
 
-    // Deja de ocupar un lugar en la mano.
-    setCartas((actuales) =>
-      actuales.filter(
+    setCartas((anteriores) =>
+      anteriores.filter(
         (elemento) => elemento.id !== cartaElegida.id
       )
     );
-
-    const texto = `Ignacio eligió ${cartaElegida.nombre}.`;
 
     agregarMensaje(texto);
     setResultado(texto);
@@ -256,13 +246,14 @@ export default function App() {
   }
 
   function recibirDanio() {
-    if (!ataquePendiente) return;
+    if (!ataquePendiente) {
+      return;
+    }
 
     setVidas((anteriores) => anteriores - 1);
     setAtaquePendiente(false);
     setCartaSeleccionada(null);
     setResultado("Ignacio recibe 1 de daño.");
-
     agregarMensaje("Ignacio recibe 1 de daño.");
   }
 
@@ -272,14 +263,18 @@ export default function App() {
         (carta) => carta.id === cartaId
       );
 
-      if (origen < 0) return actuales;
+      if (origen < 0) {
+        return actuales;
+      }
 
       const destino = Math.max(
         0,
         Math.min(actuales.length - 1, indiceDestino)
       );
 
-      if (origen === destino) return actuales;
+      if (origen === destino) {
+        return actuales;
+      }
 
       const ordenadas = [...actuales];
       const [cartaMovida] = ordenadas.splice(origen, 1);
@@ -290,13 +285,17 @@ export default function App() {
     });
   }
 
-  function recibirCartaDePrueba(nueva, zonaOrigen) {
+  function recibirCartaDePrueba(
+    nueva,
+    zonaOrigen,
+    jugadorOrigen = null
+  ) {
     const movimiento = {
       id: crypto.randomUUID(),
       cartaId: nueva.id,
       origen: {
         zona: zonaOrigen,
-        jugadorId: null,
+        jugadorId: jugadorOrigen,
       },
       destino: {
         zona: "MANO",
@@ -309,40 +308,73 @@ export default function App() {
       [nueva.id]: movimiento,
     }));
 
+    // Las nuevas cartas se agregan al extremo derecho del orden.
     setCartas((actuales) => [...actuales, nueva]);
     setCartaSeleccionada(null);
   }
 
   function probarRobo() {
-    const plantilla = CARTAS_DE_PRUEBA[
-      Math.floor(Math.random() * CARTAS_DE_PRUEBA.length)
-    ];
+    const plantilla =
+      CARTAS_DE_PRUEBA[
+        Math.floor(Math.random() * CARTAS_DE_PRUEBA.length)
+      ];
 
     recibirCartaDePrueba(
-      {
-        ...plantilla,
-        id: crypto.randomUUID(),
-      },
+      { ...plantilla, id: crypto.randomUUID() },
       "MAZO"
     );
   }
 
-  function probarDescarte() {
-    if (!ultimaDescartada) return;
+  function probarRoboJugador(jugadorId) {
+    if (
+      !jugadorId ||
+      jugadorId === "ignacio" ||
+      !cartasOtros[jugadorId]
+    ) {
+      return;
+    }
 
-    setDescarte((actuales) => actuales.slice(0, -1));
+    const plantilla =
+      CARTAS_DE_PRUEBA[
+        Math.floor(Math.random() * CARTAS_DE_PRUEBA.length)
+      ];
 
-    recibirCartaDePrueba(
-      ultimaDescartada,
-      "DESCARTE"
+    const nueva = {
+      ...plantilla,
+      id: crypto.randomUUID(),
+    };
+
+    setCartasOtros((actuales) => ({
+      ...actuales,
+      [jugadorId]: actuales[jugadorId] - 1,
+    }));
+
+    recibirCartaDePrueba(nueva, "MANO", jugadorId);
+
+    const jugador = JUGADORES_DE_PRUEBA.find(
+      (actual) => actual.id === jugadorId
+    );
+
+    agregarMensaje(
+      `Ignacio recibe una carta de ${jugador.nombre} ` +
+        "en la prueba de transferencia."
     );
   }
 
+  // Este control solo sirve para probar la animación.
+  function probarDescarte() {
+    if (!ultimaDescartada) {
+      return;
+    }
+
+    setDescarte((actuales) => actuales.slice(0, -1));
+    recibirCartaDePrueba(ultimaDescartada, "DESCARTE");
+  }
+
   function finalizarMovimiento(movimiento) {
-    // Ignoramos avisos de movimientos cancelados o reemplazados.
     if (
-      movimientosCartas[movimiento.cartaId]?.id
-      !== movimiento.id
+      movimientosCartas[movimiento.cartaId]?.id !==
+      movimiento.id
     ) {
       return;
     }
@@ -352,7 +384,6 @@ export default function App() {
         cartasEnTransito[movimiento.cartaId];
 
       if (cartaEnVuelo) {
-        // Se incorpora a la pila recién al llegar.
         setDescarte((actuales) => [
           ...actuales,
           cartaEnVuelo,
@@ -375,16 +406,16 @@ export default function App() {
 
       const restantes = { ...actuales };
       delete restantes[movimiento.cartaId];
-
       return restantes;
     });
   }
 
   function reiniciarVista() {
-    setMovimientosCartas({});
+    setCartasOtros(CANTIDADES_INICIALES);
     setCartasEnTransito({});
-    setCartas(CARTAS_DE_PRUEBA);
     setDescarte(DESCARTE_INICIAL);
+    setMovimientosCartas({});
+    setCartas(CARTAS_DE_PRUEBA);
     setVidas(3);
     setAtaquePendiente(true);
     setCartaSeleccionada(null);
@@ -396,9 +427,35 @@ export default function App() {
     <PantallaAdaptable>
       <main
         className={`pantalla-juego${
-          cartaSeleccionada ? " pantalla-juego--inspeccion" : ""
+          cartaSeleccionada
+            ? " pantalla-juego--inspeccion"
+            : ""
         }`}
+        style={{
+          "--alto-superior": `${ALTO_CABECERA}px`,
+        }}
       >
+        {/* La escena ocupa todo el tablero, incluida la cabecera. */}
+        <div
+          className="escena"
+          aria-label="Mesa de cartas en 3D"
+        >
+          <EscenaJuego
+            jugadores={jugadores}
+            altoCabecera={ALTO_CABECERA}
+            cartas={cartas}
+            cartaSeleccionada={cartaSeleccionada}
+            cartasUtilizables={cartasUtilizables}
+            ultimaDescartada={ultimaDescartada}
+            movimientosCartas={movimientosCartas}
+            alFinalizarMovimiento={finalizarMovimiento}
+            cartasEnTransito={cartasEnTransito}
+            alReordenarCarta={reordenarCarta}
+            alSeleccionarCarta={setCartaSeleccionada}
+            alUsarCarta={manejarUsoCarta}
+          />
+        </div>
+
         <header className="zona-superior">
           <div className="marca-juego">
             <p className="subtitulo">UNA NOCHE DE CAOS</p>
@@ -432,6 +489,31 @@ export default function App() {
             >
               Probar descarte
             </button>
+
+            <select
+              className="insignia"
+              aria-label="Probar transferencia desde un jugador"
+              value=""
+              onChange={(evento) =>
+                probarRoboJugador(evento.target.value)
+              }
+            >
+              <option value="">
+                Robar de otro jugador…
+              </option>
+
+              {jugadores
+                .filter((jugador) => jugador.id !== "ignacio")
+                .map((jugador) => (
+                  <option
+                    key={jugador.id}
+                    value={jugador.id}
+                    disabled={jugador.cartas === 0}
+                  >
+                    {jugador.nombre} · {jugador.cartas} cartas
+                  </option>
+                ))}
+            </select>
           </div>
 
           <div className="informacion-partida">
@@ -444,22 +526,10 @@ export default function App() {
           </div>
         </header>
 
-        <section className="zona-juego" aria-label="Mesa de juego">
-          <div className="escena" aria-label="Mesa de cartas en 3D">
-            <EscenaJuego
-              cartas={cartas}
-              ultimaDescartada={ultimaDescartada}
-              cartaSeleccionada={cartaSeleccionada}
-              cartasUtilizables={cartasUtilizables}
-              movimientosCartas={movimientosCartas}
-              cartasEnTransito={cartasEnTransito}
-              alFinalizarMovimiento={finalizarMovimiento}
-              alSeleccionarCarta={setCartaSeleccionada}
-              alUsarCarta={manejarUsoCarta}
-              alReordenarCarta={reordenarCarta}
-            />
-          </div>
-
+        <section
+          className="zona-juego"
+          aria-label="Mesa de juego"
+        >
           <div className="interfaz-mesa">
             <PanelJugadorPropio
               jugador={{
@@ -498,11 +568,14 @@ export default function App() {
           </div>
         </section>
 
-        <footer className="barra-inferior" aria-live="polite">
+        <footer
+          className="barra-inferior"
+          aria-live="polite"
+        >
           {carta
             ? `${carta.nombre} · Cerrá con la cruz o tocá fuera.`
-            : resultado
-              || "Tocá una carta para inspeccionarla · Escena de demostración"}
+            : resultado ||
+              "Tocá una carta para inspeccionarla · Escena de demostración"}
         </footer>
       </main>
     </PantallaAdaptable>
