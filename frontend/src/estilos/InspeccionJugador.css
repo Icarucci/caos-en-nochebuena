@@ -1,0 +1,400 @@
+.jugador-inspeccion-fondo {
+  position: absolute;
+  inset: 0;
+  z-index: 110;
+  display: grid;
+  place-items: center;
+  padding: calc(var(--alto-superior, 200px) + 12px) 32px 24px;
+  background: #020e0bb5;
+  backdrop-filter: blur(3px);
+  pointer-events: auto;
+}
+
+/* La ventana mantiene siempre el mismo formato.
+   El contenido largo se desplaza dentro de cada descripción. */
+.jugador-inspeccion-ventana {
+  position: relative;
+  width: min(900px, 100%);
+  height: 660px;
+  max-height: 100%;
+  display: grid;
+  grid-template-rows: 72px 26px 110px minmax(0, 1fr);
+  row-gap: 12px;
+  overflow: hidden;
+  padding: 25px 30px 28px;
+  border: 2px solid #e7c476;
+  border-radius: 30px;
+  background:
+    radial-gradient(
+      ellipse at 50% 5%,
+      #1b49377a,
+      transparent 65%
+    ),
+    linear-gradient(145deg, #092a1d, #03180f);
+  box-shadow:
+    inset 0 0 0 4px #061a11,
+    inset 0 0 0 6px #c6a354,
+    0 18px 65px #000b;
+  color: #ffedbd;
+}
+
+/* Cabecera fija. */
+.jugador-inspeccion-cabecera {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  margin: 0 50px;
+}
+
+.jugador-inspeccion-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 72px;
+  height: 72px;
+  border: 1px solid #e1bc74;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 30% 20%,
+    #bc9361,
+    #79502f 75%
+  );
+  color: #ffe6ac;
+  font: bold 45px Georgia, serif;
+}
+
+.jugador-inspeccion-cabecera > div {
+  padding-left: 23px;
+  border-left: 1px solid #caa65d;
+}
+
+.jugador-inspeccion-etiqueta {
+  color: #e9c671;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.jugador-inspeccion-cabecera h2 {
+  margin: 2px 0 0;
+  color: #ffedbd;
+  font: bold 42px/1.05 Georgia, serif;
+  overflow-wrap: anywhere;
+}
+
+.jugador-inspeccion-cerrar {
+  position: absolute;
+  top: 22px;
+  right: 25px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  padding: 0;
+  border: 2px solid #ebc671;
+  border-radius: 50%;
+  background: #79252b;
+  color: #fff0c8;
+  font: 29px/1 Arial, sans-serif;
+  box-shadow: 0 3px 8px #0008;
+  cursor: pointer;
+}
+
+.jugador-inspeccion-cerrar:hover {
+  background: #a33b3d;
+}
+
+.jugador-inspeccion-cerrar:focus-visible {
+  outline: 2px solid #fff2c5;
+  outline-offset: 3px;
+}
+
+.jugador-inspeccion-adorno {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 55px;
+  height: 55px;
+  pointer-events: none;
+}
+
+.jugador-inspeccion-adorno-opuesto {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  width: 55px;
+  height: 55px;
+  transform: rotate(180deg);
+  pointer-events: none;
+}
+
+.jugador-inspeccion-adorno-opuesto
+  .jugador-inspeccion-adorno {
+  top: 0;
+  left: 0;
+}
+
+/* Reservamos esta fila incluso cuando no hay estados.
+   Las estadísticas conservan siempre su ubicación. */
+.jugador-inspeccion-estados {
+  grid-row: 2;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+
+.jugador-inspeccion-estados > span {
+  padding: 3px 12px;
+  border: 1px solid #baa063;
+  border-radius: 14px;
+  color: #e8d5a9;
+  font: 15px Georgia, serif;
+}
+
+.jugador-inspeccion--eliminado
+  .jugador-inspeccion-avatar {
+  filter: grayscale(1);
+}
+
+/* Estadísticas y recursos mantienen dos columnas parejas. */
+.jugador-inspeccion-estadisticas,
+.jugador-inspeccion-detalles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.jugador-inspeccion-detalles > section:focus-visible {
+  outline: 2px solid #e7c476;
+  outline-offset: 2px;
+}
+
+.jugador-inspeccion-estadisticas {
+  grid-row: 3;
+  margin: 0;
+}
+
+.jugador-inspeccion-detalles {
+  grid-row: 4;
+  min-height: 0;
+}
+
+.jugador-inspeccion-estadisticas > section,
+.jugador-inspeccion-detalles > section {
+  min-width: 0;
+  border: 1px solid #e3bf6d;
+  border-radius: 18px;
+  background: linear-gradient(
+    145deg,
+    #0f352700,
+    #041e13c9
+  );
+  box-shadow:
+    inset 0 0 0 1px #bd985e25,
+    0 3px 8px #0005;
+}
+
+.jugador-inspeccion-ventana h3 {
+  margin: 0;
+  text-align: center;
+  color: #ffe5a6;
+  text-transform: uppercase;
+  font: bold 19px Georgia, serif;
+}
+
+.jugador-inspeccion-estadisticas > section {
+  padding: 11px 14px 15px;
+}
+
+.jugador-inspeccion-valor {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  height: 53px;
+  margin-top: 7px;
+}
+
+.jugador-inspeccion-valor > strong {
+  padding-left: 20px;
+  border-left: 1px solid #b99c5a;
+  font: bold 27px Georgia, serif;
+  white-space: nowrap;
+}
+
+.jugador-inspeccion-corazones {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.jugador-inspeccion-corazones svg {
+  width: 34px;
+  height: 33px;
+  filter: drop-shadow(0 3px 2px #0004);
+}
+
+.jugador-inspeccion-reversos {
+  display: flex;
+  align-items: center;
+  height: 47px;
+  padding: 0 7px;
+}
+
+.jugador-inspeccion-reversos > span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 44px;
+  margin-left: -8px;
+  border: 1px solid #c6a354;
+  border-radius: 4px;
+  background: linear-gradient(
+    145deg,
+    #24543e,
+    #0b291f
+  );
+  box-shadow: 1px 2px 3px #0006;
+  color: #c6a354;
+  font: 18px Georgia, serif;
+}
+
+/* Cada bloque se desplaza completo y de forma independiente:
+   título, nombre, imagen, estado y explicación. */
+.jugador-inspeccion-detalles > section {
+  display: block;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #bda16a #10281c;
+  padding: 14px 19px 18px;
+}
+
+/* Los títulos y las ilustraciones mantienen su tamaño. */
+.jugador-inspeccion-detalles h3,
+.jugador-inspeccion-detalles h4,
+.jugador-inspeccion-recurso {
+  flex-shrink: 0;
+}
+
+.jugador-inspeccion-detalles h4 {
+  margin: 9px 0 5px;
+  color: #fff0c7;
+  text-align: center;
+  font: bold italic 29px/1.1 Georgia, serif;
+  overflow-wrap: anywhere;
+}
+
+.jugador-inspeccion-recurso {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 140px;
+}
+
+.jugador-inspeccion-ilustracion {
+  display: grid;
+  place-items: center;
+  flex: 0 1 175px;
+  min-width: 0;
+  height: 135px;
+}
+
+.jugador-inspeccion-ilustracion > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.jugador-inspeccion-imagen-habilidad {
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+  border: 1px solid #c7a562;
+  border-radius: 11px;
+}
+
+.jugador-inspeccion-carta {
+  display: block;
+  height: 125px;
+  max-width: 100%;
+  object-fit: contain;
+  border: 3px solid #c7a562;
+  border-radius: 7px;
+  transform: rotate(-5deg);
+  box-shadow: 5px 4px 8px #0008;
+}
+
+.jugador-inspeccion-equipo-vacio {
+  display: grid;
+  place-items: center;
+  width: 78px;
+  height: 115px;
+  border: 1px dashed #a28b58;
+  border-radius: 7px;
+  color: #bda16a;
+  font: 35px Georgia, serif;
+}
+
+.jugador-inspeccion-simbolo {
+  color: #e8d298;
+  font: 65px Georgia, serif;
+  text-shadow: 0 0 16px #e7c56c55;
+}
+
+.jugador-inspeccion-insignia {
+  flex-shrink: 0;
+  padding: 5px 17px;
+  border: 1px solid #dfba6c;
+  border-radius: 20px;
+  color: #ffebba;
+  background: #102e21;
+  font: bold 18px Georgia, serif;
+}
+
+/* Únicamente las descripciones tienen desplazamiento.
+   Cada una conserva su propia posición de lectura. */
+/* El texto forma parte del bloque y no tiene otra barra interna. */
+.jugador-inspeccion-detalles p {
+  margin: 8px 0 0;
+  padding: 0;
+  overflow: visible;
+  color: #fff0cc;
+  font: 19px/1.42 Arial, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.jugador-inspeccion-detalles p:focus-visible {
+  outline: 2px solid #e7c476;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.inspeccionar-jugador {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.inspeccionar-jugador:focus-visible {
+  outline: 3px solid #ffedb0;
+  outline-offset: 3px;
+}
+
+.panel-jugador--inspeccionado {
+  border-color: #ffe8a4;
+  box-shadow: 0 0 13px #ffe09980;
+}

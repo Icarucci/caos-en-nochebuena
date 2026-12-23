@@ -16,6 +16,8 @@ export default function FilaJugadores({
   alFinalizarDefensa,
   escudos = {},
   accionObjetivo = "Atacar a",
+  alInspeccionar,
+  jugadorInspeccionado = null,
 }) {
   return (
     <section
@@ -44,6 +46,8 @@ export default function FilaJugadores({
             && "panel-jugador--confirmando",
           jugador.id === objetivoAtaque
             && "panel-jugador--objetivo-elegido",
+          jugador.id === jugadorInspeccionado
+            && "panel-jugador--inspeccionado",
         ].filter(Boolean).join(" ");
 
         return (
@@ -52,9 +56,8 @@ export default function FilaJugadores({
             id={`panel-jugador-${jugador.id}`}
             className={clases}
           >
-            {/* Los objetivos válidos dependen de la acción.
-                Yiya puede incluir al propio jugador.
-                Los ataques mantienen únicamente a los rivales. */}
+            {/* Durante una selección, el clic confirma el objetivo.
+                Los jugadores eliminados no se pueden seleccionar. */}
             {seleccionando && esObjetivo && jugador.vidas > 0 && (
               <button
                 className="elegir-objetivo-jugador"
@@ -67,7 +70,23 @@ export default function FilaJugadores({
               />
             )}
 
-            {/* Animación breve de defensa. */}
+            {/* Fuera de una selección, el clic abre la ficha.
+                También podemos inspeccionar jugadores eliminados. */}
+            {!seleccionando && alInspeccionar && (
+              <button
+                className="inspeccionar-jugador"
+                type="button"
+                aria-label={`Ver jugador ${jugador.nombre}`}
+                aria-haspopup="dialog"
+                aria-expanded={
+                  jugador.id === jugadorInspeccionado
+                }
+                onClick={() =>
+                  alInspeccionar(jugador.id)
+                }
+              />
+            )}
+
             <EfectoDefensa
               evento={efectosDefensa[jugador.id]}
               alFinalizar={(id) =>
@@ -75,7 +94,6 @@ export default function FilaJugadores({
               }
             />
 
-            {/* Indicador que permanece hasta consumir el escudo. */}
             <EscudoHabilidad
               activo={Boolean(escudos[jugador.id])}
             />
@@ -95,8 +113,8 @@ export default function FilaJugadores({
               <Vidas cantidad={jugador.vidas} />
             </span>
 
-            {/* Conservamos el espacio de los datos cuando
-                se revela el rol de un jugador eliminado. */}
+            {/* El rol revelado conserva el espacio de los datos
+                para mantener estable el tamaño de la ficha. */}
             <div className="datos-jugador">
               <span className="cartas-jugador">
                 {jugador.cartas} cartas
@@ -117,8 +135,7 @@ export default function FilaJugadores({
               </span>
             </div>
 
-            {/* Los roles públicos conservan su distintivo
-                mientras el jugador está vivo. */}
+            {/* Distintivo del rol público mientras sigue vivo. */}
             {jugador.rolPublico && jugador.vidas > 0 && (
               <span className="rol-publico">
                 {jugador.rolPublico}
