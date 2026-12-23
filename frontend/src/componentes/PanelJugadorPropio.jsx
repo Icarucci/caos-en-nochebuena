@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef } from "react";
+
 import FichaHabilidad from "./FichaHabilidad";
 import Vidas from "./Vidas";
 import EfectoDefensa from "./EfectoDefensa";
+import EscudoHabilidad from "./EscudoHabilidad";
 
-// Agrupa los datos propios, la habilidad y el equipo activo.
+// Recibe los datos del jugador que utiliza esta pantalla.
 export default function PanelJugadorPropio({
   jugador,
   habilidad,
@@ -16,6 +18,7 @@ export default function PanelJugadorPropio({
   alAbrirHabilidad,
   efectoDefensa = null,
   alFinalizarDefensa,
+  escudoActivo = false,
 }) {
   const panel = useRef(null);
   const hueco = useRef(null);
@@ -25,26 +28,21 @@ export default function PanelJugadorPropio({
       const contenedor = panel.current;
       const espacio = hueco.current;
 
-      if (!contenedor || !espacio) {
-        return;
-      }
+      if (!contenedor || !espacio) return;
 
-      // Conservamos la alineación del equipo aunque escale el tablero.
+      // Las medidas locales no dependen de la escala del tablero.
       contenedor.style.setProperty(
         "--hueco-x",
         `${espacio.offsetLeft}px`
       );
-
       contenedor.style.setProperty(
         "--hueco-y",
         `${espacio.offsetTop}px`
       );
-
       contenedor.style.setProperty(
         "--hueco-ancho",
         `${espacio.offsetWidth}px`
       );
-
       contenedor.style.setProperty(
         "--hueco-alto",
         `${espacio.offsetHeight}px`
@@ -71,21 +69,26 @@ export default function PanelJugadorPropio({
       className="panel-propio panel-mesa"
       aria-label="Tu rol, habilidad y equipo"
     >
-      {/* El escudo se superpone al panel sin desplazar sus datos. */}
+      {/* Animación breve cuando se resuelve una defensa. */}
       <EfectoDefensa
         evento={efectoDefensa}
         alFinalizar={alFinalizarDefensa}
       />
+
+      {/* El escudo de Yiya permanece visible hasta absorber daño. */}
+      <EscudoHabilidad activo={escudoActivo} />
+
       <div className="ficha-propia">
-        <span className="retrato-propio" aria-hidden="true">
+        <span
+          className="retrato-propio"
+          aria-hidden="true"
+        >
           {jugador.nombre.slice(0, 1)}
         </span>
 
         <div>
           <h2>{jugador.nombre}</h2>
 
-          {/* Vidas detecta las pérdidas y conserva el corazón
-              hasta que termina su animación. */}
           <p className="vidas-propias">
             <Vidas
               cantidad={jugador.vidas}
@@ -142,10 +145,12 @@ export default function PanelJugadorPropio({
           </button>
 
           <strong>
-            {equipo?.nombre ??
-              (equipoEnMovimiento
-                ? "En movimiento…"
-                : "Sin equipo")}
+            {equipo?.nombre
+              ?? (
+                equipoEnMovimiento
+                  ? "En movimiento…"
+                  : "Sin equipo"
+              )}
           </strong>
         </div>
       </div>

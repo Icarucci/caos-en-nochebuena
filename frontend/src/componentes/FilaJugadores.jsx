@@ -1,5 +1,6 @@
 import Vidas from "./Vidas";
 import EfectoDefensa from "./EfectoDefensa";
+import EscudoHabilidad from "./EscudoHabilidad";
 
 export default function FilaJugadores({
   jugadores,
@@ -8,11 +9,13 @@ export default function FilaJugadores({
   objetivos = [],
   confirmando = false,
   objetivoConfirmando = null,
-  objetivoAtaque = null,
   jugadorDefendiendo = null,
+  objetivoAtaque = null,
   alElegirObjetivo,
   efectosDefensa = {},
   alFinalizarDefensa,
+  escudos = {},
+  accionObjetivo = "Atacar a",
 }) {
   return (
     <section
@@ -49,19 +52,22 @@ export default function FilaJugadores({
             id={`panel-jugador-${jugador.id}`}
             className={clases}
           >
-            {/* Durante la selección, el panel completo permite atacar.
-                Nunca habilitamos jugadores eliminados. */}
+            {/* Los objetivos válidos dependen de la acción.
+                Yiya puede incluir al propio jugador.
+                Los ataques mantienen únicamente a los rivales. */}
             {seleccionando && esObjetivo && jugador.vidas > 0 && (
               <button
                 className="elegir-objetivo-jugador"
                 type="button"
                 disabled={confirmando}
-                aria-label={`Atacar a ${jugador.nombre}`}
-                onClick={() => alElegirObjetivo?.(jugador.id)}
+                aria-label={`${accionObjetivo} ${jugador.nombre}`}
+                onClick={() =>
+                  alElegirObjetivo?.(jugador.id)
+                }
               />
             )}
-            {/* Cada jugador muestra su propia defensa.
-            El ID permite identificar qué animación terminó. */}
+
+            {/* Animación breve de defensa. */}
             <EfectoDefensa
               evento={efectosDefensa[jugador.id]}
               alFinalizar={(id) =>
@@ -69,7 +75,15 @@ export default function FilaJugadores({
               }
             />
 
-            <span className="avatar-jugador" aria-hidden="true">
+            {/* Indicador que permanece hasta consumir el escudo. */}
+            <EscudoHabilidad
+              activo={Boolean(escudos[jugador.id])}
+            />
+
+            <span
+              className="avatar-jugador"
+              aria-hidden="true"
+            >
               {jugador.nombre.slice(0, 1)}
             </span>
 
@@ -77,13 +91,12 @@ export default function FilaJugadores({
               {jugador.nombre}
             </strong>
 
-            {/* Conservamos la animación de pérdida de vidas. */}
             <span className="vidas-jugador">
               <Vidas cantidad={jugador.vidas} />
             </span>
 
-            {/* El rol revelado ocupa el mismo espacio que los datos,
-                sin alterar la posición del resto del panel. */}
+            {/* Conservamos el espacio de los datos cuando
+                se revela el rol de un jugador eliminado. */}
             <div className="datos-jugador">
               <span className="cartas-jugador">
                 {jugador.cartas} cartas
@@ -96,7 +109,6 @@ export default function FilaJugadores({
                 {jugador.equipo ?? "Sin equipo"}
               </span>
 
-              {/* Solo mostramos el rol público del jugador. */}
               <span className="rol-revelado">
                 <small>Rol</small>
                 <strong>
@@ -105,7 +117,8 @@ export default function FilaJugadores({
               </span>
             </div>
 
-            {/* Papá Noel conserva su distintivo mientras está vivo. */}
+            {/* Los roles públicos conservan su distintivo
+                mientras el jugador está vivo. */}
             {jugador.rolPublico && jugador.vidas > 0 && (
               <span className="rol-publico">
                 {jugador.rolPublico}

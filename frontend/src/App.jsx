@@ -14,8 +14,13 @@ import AvisoAccion from "./componentes/AvisoAccion";
 import PantallaAdaptable from "./componentes/PantallaAdaptable";
 import SeleccionObjetivo from "./componentes/SeleccionObjetivo";
 import BolaDeNieveEnVuelo from "./componentes/BolaDeNieveEnVuelo";
+import TiradaDado from "./componentes/TiradaDado";
 
 import { validarAtaqueDePrueba } from "./pruebas/validarAtaqueDePrueba";
+import {
+  HABILIDADES_DE_PRUEBA,
+  resolverHabilidadDado,
+} from "./pruebas/habilidadesDePrueba";
 
 import "./estilos/App.css";
 
@@ -98,7 +103,6 @@ const MANO_INICIAL = [
   SEGUNDO_EQUIPO_DE_PRUEBA,
 ];
 
-// Cada ejemplar tiene un identificador propio.
 const DESCARTE_INICIAL = [
   { ...CARTAS_DE_PRUEBA[0], id: "descarte-inicial" },
 ];
@@ -177,8 +181,8 @@ const CANTIDADES_INICIALES = Object.fromEntries(
   ])
 );
 
-// Exclusivos del simulador.
-// En una partida real solo recibiremos los roles que el servidor revele.
+// Roles ficticios del simulador.
+// En la integración solo recibiremos los roles públicos autorizados.
 const ROLES_DE_PRUEBA = {
   ignacio: "Rodolfo",
   julieta: "Papá Noel",
@@ -209,16 +213,6 @@ const MENSAJES_INICIALES = [
   },
 ];
 
-const HABILIDAD_PROPIA = {
-  nombre: "Zafaroni",
-  tipo: "ACTIVA",
-  simbolo: "↗",
-  imagen: "/images/habilidades/zafaroni.png",
-  descripcion:
-    "Cuando una Bola de nieve esté por quitarte una vida, "
-    + "podés descartar tu equipo para bloquearla.",
-};
-
 export default function App() {
   const [cartaSeleccionada, setCartaSeleccionada] = useState(null);
   const [cartas, setCartas] = useState(MANO_INICIAL);
@@ -228,8 +222,6 @@ export default function App() {
   const [seleccionObjetivo, setSeleccionObjetivo] = useState(null);
   const [confirmandoObjetivo, setConfirmandoObjetivo] = useState(false);
   const [objetivoConfirmando, setObjetivoConfirmando] = useState(null);
-
-  // Recordamos al rival durante toda la cadena de devoluciones.
   const [objetivoAtaque, setObjetivoAtaque] = useState(null);
 
   const [ataqueSaliente, setAtaqueSaliente] = useState(null);
@@ -241,8 +233,21 @@ export default function App() {
   const [rechazoDePrueba, setRechazoDePrueba] = useState(false);
   const [errorAccion, setErrorAccion] = useState("");
 
-  // Cada jugador puede tener un efecto de defensa activo.
   const [efectosDefensa, setEfectosDefensa] = useState({});
+
+  // El selector permite ensayar distintos escenarios de habilidad.
+  const [habilidadId, setHabilidadId] = useState("ZAFARONI");
+  const [habilidadUsadaEsteTurno, setHabilidadUsadaEsteTurno] =
+    useState(false);
+  const [seleccionHabilidad, setSeleccionHabilidad] = useState(null);
+  const [escudos, setEscudos] = useState({});
+
+  // Evitamos aplicar dos veces el resultado de una misma tirada.
+  const ultimaTiradaResuelta = useRef(null);
+  const habilidadPropia = HABILIDADES_DE_PRUEBA[habilidadId];
+
+  const [tiradaDado, setTiradaDado] = useState(null);
+  const [resultadoDadoPrueba, setResultadoDadoPrueba] = useState(5);
 
   const [equipo, setEquipo] = useState(null);
   const [arrastreEquipo, setArrastreEquipo] = useState(null);
@@ -255,7 +260,6 @@ export default function App() {
   const [mensajes, setMensajes] = useState(MENSAJES_INICIALES);
   const [resultado, setResultado] = useState("");
 
-  // Evitamos solicitudes duplicadas y respuestas de una escena reiniciada.
   const solicitudActual = useRef(null);
   const sesion = useRef(0);
   const resolverActual = useRef(null);
@@ -271,6 +275,8 @@ export default function App() {
     || confirmandoObjetivo
     || ataqueSaliente
     || animacionAtaque
+    || tiradaDado
+    || seleccionHabilidad
   );
 
   const jugadores = JUGADORES_DE_PRUEBA.map((jugador) =>
@@ -294,21 +300,30 @@ export default function App() {
         }
   );
 
-  // Por ahora los permisos se calculan en el simulador.
-  // Al integrar Spring Boot, el servidor autorizará las acciones.
+  // Los ataques solo permiten elegir rivales vivos.
   const objetivosValidos = jugadores
     .filter((jugador) =>
       jugador.id !== "ignacio" && jugador.vidas > 0
     )
     .map((jugador) => jugador.id);
 
+  // Yiya permite elegir cualquier jugador vivo, incluso a uno mismo.
+  const objetivosHabilidad = jugadores
+    .filter((jugador) => jugador.vidas > 0)
+    .map((jugador) => jugador.id);
+
+  // Las pasivas nunca habilitan el botón Usar habilidad.
   const puedeUsarHabilidad =
-    HABILIDAD_PROPIA.tipo === "ACTIVA"
-    && ataquePendiente
-    && vidas > 0
-    && Boolean(equipo)
+    vidas > 0
     && !equipoEnMovimiento
-    && !interaccionBloqueada;
+    && !interaccionBloqueada
+    && (
+      habilidadId === "ZAFARONI"
+        ? ataquePendiente && Boolean(equipo)
+        : habilidadId === "HOLLY_MOLLY"
+          && !ataquePendiente
+          && !habilidadUsadaEsteTurno
+    );
 
   const cartasEquipables =
     !ataquePendiente
@@ -376,8 +391,6 @@ export default function App() {
     ]);
   }
 
-  // Cada defensa recibe su ID para repetir el efecto sin que un cierre
-  // anterior borre una animación más reciente del mismo jugador.
   function mostrarDefensa(jugadorId, tipo) {
     setEfectosDefensa((actuales) => ({
       ...actuales,
@@ -390,24 +403,19 @@ export default function App() {
 
   function finalizarEfectoDefensa(jugadorId, id) {
     setEfectosDefensa((actuales) => {
-      if (actuales[jugadorId]?.id !== id) {
-        return actuales;
-      }
+      if (actuales[jugadorId]?.id !== id) return actuales;
 
       const restantes = { ...actuales };
-
       delete restantes[jugadorId];
 
       return restantes;
     });
   }
 
-  // Cancelamos la validación si se desmonta esta pantalla.
   useEffect(() => {
     return () => solicitudActual.current?.abort();
   }, []);
 
-  // El temporizador usa la versión actual del estado del combate.
   useLayoutEffect(() => {
     resolverActual.current = resolverRespuestaDePrueba;
   });
@@ -420,7 +428,6 @@ export default function App() {
   useEffect(() => {
     if (!respuestaPendienteId) return;
 
-    // Demora breve para representar la decisión del rival.
     const temporizador = setTimeout(() => {
       resolverActual.current(respuestaPendienteId);
     }, 1100);
@@ -449,6 +456,215 @@ export default function App() {
     };
   }, [seleccionObjetivo, confirmandoObjetivo]);
 
+  const tiradaId = tiradaDado?.id;
+  const faseTirada = tiradaDado?.fase;
+
+  useEffect(() => {
+    if (!tiradaId || faseTirada !== "RESULTADO") return;
+
+    const temporizador = setTimeout(() => {
+      setTiradaDado((actual) =>
+        actual?.id === tiradaId
+          ? { ...actual, fase: "RETIRANDO" }
+          : actual
+      );
+    }, 1600);
+
+    return () => clearTimeout(temporizador);
+  }, [tiradaId, faseTirada]);
+
+  function finalizarRegresoDado(id) {
+    setTiradaDado((actual) =>
+      actual?.id === id ? null : actual
+    );
+  }
+
+  // Tirada visual independiente de las habilidades.
+  function probarDado() {
+    if (
+      interaccionBloqueada
+      || ataquePendiente
+      || equipoEnMovimiento
+      || vidas <= 0
+    ) {
+      return;
+    }
+
+    setCartaSeleccionada(null);
+    setErrorAccion("");
+
+    setTiradaDado({
+      id: crypto.randomUUID(),
+      resultado: resultadoDadoPrueba,
+      fase: "GIRANDO",
+    });
+  }
+
+  function lanzarHabilidadDado(idHabilidad, objetivoId) {
+    const definicion = HABILIDADES_DE_PRUEBA[idHabilidad];
+
+    setCartaSeleccionada(null);
+
+    setTiradaDado({
+      id: crypto.randomUUID(),
+      resultado: resultadoDadoPrueba,
+      fase: "GIRANDO",
+      nombreHabilidad: definicion.nombre,
+      contexto: {
+        habilidadId: idHabilidad,
+        objetivoId,
+      },
+    });
+
+    agregarMensaje(
+      `${definicion.nombre} inicia una tirada de prueba.`
+    );
+  }
+
+  function elegirObjetivoHabilidad(objetivoId) {
+    if (
+      !seleccionHabilidad
+      || !objetivosHabilidad.includes(objetivoId)
+    ) {
+      return;
+    }
+
+    setSeleccionHabilidad(null);
+    lanzarHabilidadDado("YIYA_MUNDANO", objetivoId);
+  }
+
+  function aplicarDanioDePrueba(objetivoId) {
+    const objetivo = jugadores.find((jugador) =>
+      jugador.id === objetivoId
+    );
+
+    if (!objetivo || objetivo.vidas <= 0) return;
+
+    // Primero resolvemos el escudo de esta escena.
+    if (escudos[objetivoId]) {
+      setEscudos((actuales) => ({
+        ...actuales,
+        [objetivoId]: false,
+      }));
+
+      mostrarDefensa(objetivoId, "ESCUDO");
+
+      agregarMensaje(
+        `El escudo de ${objetivo.nombre} absorbe el daño y se rompe.`
+      );
+      return;
+    }
+
+    // La chiqui se activa automáticamente ante un daño mortal.
+    // Conservamos temporalmente la vida hasta conocer el resultado.
+    if (
+      objetivoId === "ignacio"
+      && vidas === 1
+      && habilidadId === "LA_CHIQUI"
+    ) {
+      lanzarHabilidadDado("LA_CHIQUI", "ignacio");
+      return;
+    }
+
+    if (objetivoId === "ignacio") {
+      setVidas((actuales) => Math.max(0, actuales - 1));
+    } else {
+      setVidasOtros((actuales) => ({
+        ...actuales,
+        [objetivoId]: Math.max(0, actuales[objetivoId] - 1),
+      }));
+    }
+
+    const texto = `${objetivo.nombre} recibe 1 de daño.`;
+
+    agregarMensaje(texto);
+    setResultado(texto);
+  }
+
+  function finalizarTirada(id) {
+    if (
+      tiradaDado?.id !== id
+      || tiradaDado.fase !== "GIRANDO"
+      || ultimaTiradaResuelta.current === id
+    ) {
+      return;
+    }
+
+    ultimaTiradaResuelta.current = id;
+
+    let explicacion = "";
+    const contexto = tiradaDado.contexto;
+
+    if (contexto) {
+      const efecto = resolverHabilidadDado(
+        contexto.habilidadId,
+        tiradaDado.resultado
+      );
+
+      const nombre = jugadores.find((jugador) =>
+        jugador.id === contexto.objetivoId
+      )?.nombre ?? "El jugador";
+
+      // Aplicamos el efecto después de detenerse el dado.
+      switch (efecto) {
+        case "CURAR":
+          explicacion = vidas < 3
+            ? "Recuperás una vida"
+            : "Ya tenés el máximo de vidas";
+
+          setVidas((actuales) => Math.min(3, actuales + 1));
+          break;
+
+        case "SIN_EFECTO":
+          explicacion = "No hay recuperación";
+          break;
+
+        case "ESCUDO":
+          explicacion = escudos[contexto.objetivoId]
+            ? `${nombre} ya tenía un escudo`
+            : `${nombre} recibe un escudo`;
+
+          // Un booleano mantiene un único escudo por jugador.
+          setEscudos((actuales) => ({
+            ...actuales,
+            [contexto.objetivoId]: true,
+          }));
+
+          mostrarDefensa(contexto.objetivoId, "ESCUDO");
+          break;
+
+        case "DANIO":
+          explicacion = escudos[contexto.objetivoId]
+            ? "El escudo absorbe el daño"
+            : `${nombre} recibe daño directo`;
+
+          aplicarDanioDePrueba(contexto.objetivoId);
+          break;
+
+        case "SOBREVIVIR":
+          setVidas(1);
+          explicacion = "Sobrevivís con una vida";
+          break;
+
+        case "ELIMINAR":
+          setVidas(0);
+          explicacion = "Quedaste eliminado";
+          break;
+      }
+
+      agregarMensaje(
+        `${tiradaDado.nombreHabilidad}: `
+        + `salió ${tiradaDado.resultado}. ${explicacion}.`
+      );
+    }
+
+    setTiradaDado((actual) =>
+      actual?.id === id
+        ? { ...actual, fase: "RESULTADO", explicacion }
+        : actual
+    );
+  }
+
   function cancelarSeleccionObjetivo() {
     if (confirmandoObjetivo || solicitudActual.current) return;
 
@@ -461,11 +677,12 @@ export default function App() {
       confirmandoObjetivo
       || ataqueSaliente
       || animacionAtaque
+      || tiradaDado
+      || seleccionHabilidad
     ) {
       return;
     }
 
-    // Cerrar la inspección también cancela la elección del objetivo.
     setSeleccionObjetivo(null);
     setCartaSeleccionada(id);
     setErrorAccion("");
@@ -530,7 +747,6 @@ export default function App() {
     if (!cartasUtilizables.includes(cartaElegida.id)) return;
 
     if (cartaElegida.categoria === "ATAQUE") {
-      // Elegir un objetivo todavía no consume la carta.
       setSeleccionObjetivo({
         cartaId: cartaElegida.id,
       });
@@ -550,8 +766,6 @@ export default function App() {
       return;
     }
 
-    // La defensa fue aceptada: mostramos el escudo
-    // en el panel propio y en nuestra ficha superior.
     mostrarDefensa("ignacio", cartaElegida.tipo);
     enviarCartaAlDescarte(cartaElegida, origenVisual);
 
@@ -561,7 +775,6 @@ export default function App() {
     setResultado(texto);
     setAtaquePendiente(false);
 
-    // Devolver es una respuesta: no consume la Bola del turno propio.
     if (
       cartaElegida.tipo === "DEVOLVER"
       && objetivosValidos.includes(atacanteActual)
@@ -615,7 +828,6 @@ export default function App() {
         signal: controlador.signal,
       });
 
-      // Ignoramos respuestas correspondientes a una escena reiniciada.
       if (
         solicitudActual.current !== controlador
         || controlador.signal.aborted
@@ -623,8 +835,6 @@ export default function App() {
         return;
       }
 
-      // La carta sale de la mano únicamente después de aceptar la jugada.
-      // El movimiento comienza desde su pose visible de inspección.
       enviarCartaAlDescarte(elegida);
       setSeleccionObjetivo(null);
       setBolaUsadaEsteTurno(true);
@@ -645,7 +855,6 @@ export default function App() {
         return;
       }
 
-      // Ante un rechazo, la carta sigue en la mano y ampliada.
       setSeleccionObjetivo(null);
       setRechazoDePrueba(false);
       setErrorAccion(error.message);
@@ -671,7 +880,6 @@ export default function App() {
     setAnimacionAtaque(null);
 
     if (animacionAtaque.tipo === "REGRESO") {
-      // La devolución llegó: ahora debemos defendernos nosotros.
       setAtacanteActual(animacionAtaque.origenId);
       setAtaquePendiente(true);
 
@@ -687,7 +895,6 @@ export default function App() {
     }
   }
 
-  // Respuesta simulada del rival para comprobar toda la secuencia visual.
   function resolverRespuestaDePrueba(id) {
     if (
       !ataqueSaliente
@@ -707,7 +914,6 @@ export default function App() {
       return;
     }
 
-    // El simulador no permite defenderse con una mano vacía.
     const respuesta = cartasOtros[objetivo.id] > 0
       ? ataqueSaliente.respuesta
       : "RECIBIR";
@@ -715,15 +921,7 @@ export default function App() {
     setAtaqueSaliente(null);
 
     if (respuesta === "RECIBIR") {
-      setVidasOtros((actuales) => ({
-        ...actuales,
-        [objetivo.id]: Math.max(0, actuales[objetivo.id] - 1),
-      }));
-
-      const texto = `${objetivo.nombre} recibe 1 de daño.`;
-
-      agregarMensaje(texto);
-      setResultado(texto);
+      aplicarDanioDePrueba(objetivo.id);
       return;
     }
 
@@ -736,10 +934,8 @@ export default function App() {
       id: crypto.randomUUID(),
     };
 
-    // El rival aceptó una defensa: activamos su escudo.
     mostrarDefensa(objetivo.id, respuesta);
 
-    // La defensa rival aparece en su panel y viaja al descarte.
     const movimiento = {
       id: crypto.randomUUID(),
       cartaId: defensa.id,
@@ -802,10 +998,23 @@ export default function App() {
 
     setBolaUsadaEsteTurno(false);
     setErrorAccion("");
+    setHabilidadUsadaEsteTurno(false);
 
     agregarMensaje(
       "Comienza un nuevo turno de prueba de Ignacio."
     );
+
+    // Este control representa el instante posterior al robo.
+    // Yiya se activa por ese evento, sin botón Usar habilidad.
+    if (habilidadId === "YIYA_MUNDANO") {
+      setCartaSeleccionada(null);
+      setSeleccionHabilidad({ habilidadId });
+
+      agregarMensaje(
+        "Yiya Mundano se activa automáticamente "
+        + "después del robo inicial (prueba)."
+      );
+    }
   }
 
   function equiparCarta(cartaId, origenVisual) {
@@ -832,7 +1041,6 @@ export default function App() {
       enEspera: Boolean(equipo),
     };
 
-    // Si había equipo, primero lo enviamos al descarte.
     const retirada = equipo
       ? {
           id: crypto.randomUUID(),
@@ -908,10 +1116,17 @@ export default function App() {
     setCartaSeleccionada(null);
   }
 
-  // Prueba local de Zafaroni: descartar el equipo evita perder una vida.
   function usarHabilidad() {
     if (!puedeUsarHabilidad) return;
 
+    // Holly Molly requiere activación manual y gasta su uso del turno.
+    if (habilidadId === "HOLLY_MOLLY") {
+      setHabilidadUsadaEsteTurno(true);
+      lanzarHabilidadDado("HOLLY_MOLLY", "ignacio");
+      return;
+    }
+
+    // Zafaroni conserva su funcionamiento anterior.
     const movimiento = {
       id: crypto.randomUUID(),
       cartaId: equipo.id,
@@ -970,11 +1185,9 @@ export default function App() {
   function recibirDanio() {
     if (!ataquePendiente || vidas <= 0) return;
 
-    setVidas((anteriores) => Math.max(0, anteriores - 1));
     setAtaquePendiente(false);
     setCartaSeleccionada(null);
-    setResultado("Ignacio recibe 1 de daño.");
-    agregarMensaje("Ignacio recibe 1 de daño.");
+    aplicarDanioDePrueba("ignacio");
   }
 
   function reordenarCarta(cartaId, indiceDestino) {
@@ -1026,7 +1239,6 @@ export default function App() {
       [nueva.id]: movimiento,
     }));
 
-    // Las cartas nuevas se agregan al extremo derecho del orden.
     setCartas((actuales) => [...actuales, nueva]);
     setCartaSeleccionada(null);
   }
@@ -1188,9 +1400,7 @@ export default function App() {
 
       setCartasEnTransito((actuales) => {
         const restantes = { ...actuales };
-
         delete restantes[movimiento.cartaId];
-
         return restantes;
       });
     }
@@ -1203,10 +1413,8 @@ export default function App() {
       }
 
       const restantes = { ...actuales };
-
       delete restantes[movimiento.cartaId];
 
-      // El nuevo equipo espera a que el anterior llegue al descarte.
       if (movimiento.desbloquea) {
         const siguiente = Object.values(restantes).find(
           (actual) => actual.id === movimiento.desbloquea
@@ -1225,7 +1433,6 @@ export default function App() {
   }
 
   function reiniciarVista() {
-    // Invalidamos solicitudes y animaciones de la escena anterior.
     sesion.current += 1;
     solicitudActual.current?.abort();
     solicitudActual.current = null;
@@ -1242,8 +1449,14 @@ export default function App() {
     setRechazoDePrueba(false);
     setErrorAccion("");
 
-    // Retiramos cualquier escudo que estuviera mostrándose.
     setEfectosDefensa({});
+    setTiradaDado(null);
+    setResultadoDadoPrueba(5);
+    setHabilidadId("ZAFARONI");
+    setHabilidadUsadaEsteTurno(false);
+    setSeleccionHabilidad(null);
+    setEscudos({});
+    ultimaTiradaResuelta.current = null;
 
     setVidasOtros(VIDAS_INICIALES);
     setCartasOtros(CANTIDADES_INICIALES);
@@ -1277,6 +1490,9 @@ export default function App() {
           aria-label="Mesa de cartas en 3D"
         >
           <EscenaJuego
+            tiradaDado={tiradaDado}
+            alFinalizarTirada={finalizarTirada}
+            alVolverDado={finalizarRegresoDado}
             equipo={equipo}
             cartasEquipables={cartasEquipables}
             bloquearMano={interaccionBloqueada}
@@ -1405,7 +1621,7 @@ export default function App() {
                 ))}
             </select>
 
-            {/* Controles exclusivos de la demostración. */}
+            {/* Herramientas exclusivas de esta demostración. */}
             <details className="pruebas-ataque">
               <summary className="insignia">
                 Prueba de ataque
@@ -1460,12 +1676,81 @@ export default function App() {
                 >
                   Nuevo turno de prueba
                 </button>
+
+                <label>
+                  Habilidad propia (prueba)
+
+                  <select
+                    aria-label="Habilidad propia de prueba"
+                    value={habilidadId}
+                    disabled={interaccionBloqueada}
+                    onChange={(evento) => {
+                      setHabilidadId(evento.target.value);
+                      setHabilidadUsadaEsteTurno(false);
+                      setCartaSeleccionada(null);
+                    }}
+                  >
+                    {Object.values(HABILIDADES_DE_PRUEBA).map(
+                      (habilidad) => (
+                        <option
+                          key={habilidad.id}
+                          value={habilidad.id}
+                        >
+                          {habilidad.nombre}
+                          {" · "}
+                          {habilidad.tipo === "ACTIVA"
+                            ? "Activa"
+                            : "Pasiva"}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </label>
+
+                <label>
+                  Resultado del dado (prueba)
+
+                  <select
+                    aria-label="Resultado del dado de prueba"
+                    value={resultadoDadoPrueba}
+                    disabled={interaccionBloqueada}
+                    onChange={(evento) =>
+                      setResultadoDadoPrueba(
+                        Number(evento.target.value)
+                      )
+                    }
+                  >
+                    {[1, 2, 3, 4, 5, 6].map((valor) => (
+                      <option key={valor} value={valor}>
+                        {valor}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <button
+                  className="insignia"
+                  type="button"
+                  onClick={probarDado}
+                  disabled={
+                    interaccionBloqueada
+                    || ataquePendiente
+                    || equipoEnMovimiento
+                    || vidas <= 0
+                  }
+                >
+                  Probar dado 3D
+                </button>
               </div>
             </details>
           </div>
 
           <div className="informacion-partida">
             <FilaJugadores
+              escudos={escudos}
+              accionObjetivo={
+                seleccionHabilidad ? "Elegir a" : "Atacar a"
+              }
               efectosDefensa={efectosDefensa}
               alFinalizarDefensa={finalizarEfectoDefensa}
               objetivoAtaque={
@@ -1483,9 +1768,15 @@ export default function App() {
                   ? "julieta"
                   : "ignacio"
               }
-              seleccionando={Boolean(seleccionObjetivo)}
+              seleccionando={Boolean(
+                seleccionObjetivo || seleccionHabilidad
+              )}
               objetivos={
-                seleccionObjetivo ? objetivosValidos : []
+                seleccionHabilidad
+                  ? objetivosHabilidad
+                  : seleccionObjetivo
+                    ? objetivosValidos
+                    : []
               }
               confirmando={confirmandoObjetivo}
               objetivoConfirmando={objetivoConfirmando}
@@ -1494,7 +1785,11 @@ export default function App() {
                   ? "ignacio"
                   : ataqueSaliente?.objetivoId
               }
-              alElegirObjetivo={confirmarObjetivo}
+              alElegirObjetivo={
+                seleccionHabilidad
+                  ? elegirObjetivoHabilidad
+                  : confirmarObjetivo
+              }
             />
 
             <RelojPartida minutos={15 * 60} />
@@ -1507,6 +1802,7 @@ export default function App() {
         >
           <div className="interfaz-mesa">
             <PanelJugadorPropio
+              escudoActivo={Boolean(escudos.ignacio)}
               efectoDefensa={efectosDefensa.ignacio}
               alFinalizarDefensa={(id) =>
                 finalizarEfectoDefensa("ignacio", id)
@@ -1521,7 +1817,7 @@ export default function App() {
               equipoEnMovimiento={equipoEnMovimiento}
               arrastrandoEquipo={Boolean(arrastreEquipo)}
               alInspeccionarEquipo={manejarSeleccionCarta}
-              habilidad={HABILIDAD_PROPIA}
+              habilidad={habilidadPropia}
               puedeUsarHabilidad={puedeUsarHabilidad}
               alUsarHabilidad={usarHabilidad}
               alAbrirHabilidad={() =>
@@ -1586,11 +1882,24 @@ export default function App() {
           />
         )}
 
+        {seleccionHabilidad && (
+          <SeleccionObjetivo
+            titulo="Yiya Mundano: elegí un jugador"
+            detalle={
+              "Podés elegirte a vos mismo. Después se tira "
+              + "el dado automáticamente."
+            }
+            puedeCancelar={false}
+          />
+        )}
+
         {errorAccion && (
           <p className="mensaje-jugada" role="alert">
             {errorAccion}
           </p>
         )}
+
+        <TiradaDado tirada={tiradaDado} />
 
         <BolaDeNieveEnVuelo
           animacion={animacionAtaque}

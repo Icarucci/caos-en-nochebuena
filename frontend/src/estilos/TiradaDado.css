@@ -1,0 +1,59 @@
+/* Los textos acompañan al dado 3D y se escalan con el tablero.
+   La capa permite que los clics atraviesen las zonas vacías. */
+.tirada-dado-ui {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  pointer-events: none;
+  color: #fff0c5;
+  transition: opacity 220ms ease;
+}
+
+/* Estilo compartido por el título y el resultado. */
+.tirada-dado-ui h2,
+.tirada-dado-resultado {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 9px 25px;
+  border: 1px solid #ebc979;
+  border-radius: 28px;
+  background: linear-gradient(
+    145deg,
+    #234638f5,
+    #10271ff5
+  );
+  box-shadow:
+    inset 0 0 0 2px #b9965138,
+    0 0 15px #efc66930;
+  white-space: nowrap;
+}
+
+/* El título queda debajo de las etiquetas de los mazos. */
+.tirada-dado-ui h2 {
+  top: 46%;
+  padding: 4px 20px;
+  font: bold italic 24px/1.15 Georgia, serif;
+  text-transform: uppercase;
+}
+
+/* El resultado queda debajo del dado y encima de la mano. */
+.tirada-dado-resultado {
+  top: 60%;
+  min-width: 185px;
+  padding: 4px 18px;
+  font: bold 22px/1.1 Georgia, serif;
+  text-align: center;
+}
+
+/* Acompañamos la retirada del dado con un desvanecimiento. */
+.tirada-dado-ui--saliendo {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tirada-dado-ui {
+    transition: none;
+  }
+}

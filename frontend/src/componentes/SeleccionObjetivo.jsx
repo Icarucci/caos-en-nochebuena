@@ -1,10 +1,14 @@
 import "../estilos/Objetivos.css";
 
-// Muestra las instrucciones mientras elegimos a quién atacar.
-// La confirmación y los permisos se resuelven desde App.
+// Compartimos la selección entre ataques y habilidades.
+// Una habilidad pasiva puede activarse automáticamente
+// y aun así requerir que el jugador elija un objetivo.
 export default function SeleccionObjetivo({
   confirmando = false,
   alCancelar,
+  titulo = "Elegí un jugador",
+  detalle = "Tocá uno de los paneles iluminados para atacar.",
+  puedeCancelar = true,
 }) {
   return (
     <section
@@ -15,25 +19,28 @@ export default function SeleccionObjetivo({
         <strong>
           {confirmando
             ? "Confirmando jugada…"
-            : "Elegí un jugador"}
+            : titulo}
         </strong>
 
         <span>
           {confirmando
             ? "Esperá la validación de la acción."
-            : "Tocá uno de los paneles iluminados para atacar."}
+            : detalle}
         </span>
       </div>
 
-      {/* Antes de confirmar, cancelar conserva la carta.
-          Durante la validación evitamos acciones duplicadas. */}
-      <button
-        type="button"
-        onClick={alCancelar}
-        disabled={confirmando}
-      >
-        Cancelar
-      </button>
+      {/* Los ataques pueden cancelarse antes de confirmarlos.
+          La elección obligatoria de Yiya permanece pendiente
+          hasta que se seleccione un jugador válido. */}
+      {puedeCancelar && (
+        <button
+          type="button"
+          onClick={alCancelar}
+          disabled={confirmando}
+        >
+          Cancelar
+        </button>
+      )}
     </section>
   );
 }
