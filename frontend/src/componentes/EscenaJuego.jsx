@@ -7,6 +7,7 @@ import Carta3D from "./Carta3D";
 import ZonasJugadores from "./ZonasJugadores";
 
 function ContenidoEscena({
+  bloquearMano = false,
   equipo = null,
   cartasEquipables = [],
   alEquiparCarta,
@@ -235,8 +236,12 @@ function ContenidoEscena({
             posicion={posicion}
             indiceMano={indiceMano}
             posicionesMano={posicionesMano}
+            // Durante la elección del objetivo y la resolución del ataque,
+            // suspendemos el reordenamiento de la mano.
             alReordenar={
-              indiceMano >= 0 ? alReordenarCarta : undefined
+              indiceMano >= 0 && !bloquearMano
+                ? alReordenarCarta
+                : undefined
             }
             zonaReposo={zonaReposo}
             puedeEquiparse={cartasEquipables.includes(carta.id)}

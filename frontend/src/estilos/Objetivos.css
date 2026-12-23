@@ -1,0 +1,250 @@
+/* Los jugadores válidos reciben un contorno dorado.
+   Conservamos el tamaño y la posición de todos los paneles. */
+.fila-jugadores--seleccionando
+  .panel-jugador:not(.panel-jugador--objetivo) {
+  opacity: 0.55;
+}
+
+.fila-jugadores .panel-jugador--objetivo {
+  border-color: #ffe4a0;
+  box-shadow:
+    0 0 14px #f6c75c99,
+    inset 0 0 0 2px #efd18a66;
+}
+
+/* El panel completo funciona como botón para elegir el objetivo. */
+.elegir-objetivo-jugador {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: crosshair;
+}
+
+.elegir-objetivo-jugador:focus-visible {
+  outline: 3px solid #fff1bd;
+  outline-offset: 3px;
+}
+
+.elegir-objetivo-jugador:disabled {
+  cursor: wait;
+}
+
+/* Identificamos al jugador que debe responder al ataque. */
+.fila-jugadores .panel-jugador--defendiendo {
+  border-color: #f09484;
+  box-shadow:
+    0 0 14px #f16c6666,
+    inset 0 0 0 2px #d97a6555;
+}
+
+/* Las instrucciones siguen visibles con la carta ampliada.
+   Sus medidas se escalan junto con el tablero completo. */
+.seleccion-objetivo,
+.mensaje-jugada {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 65;
+  max-width: calc(100% - 40px);
+  margin: 0;
+  padding: 10px 17px;
+  border: 1px solid #dbb769;
+  border-radius: 12px;
+  background: #10281ff5;
+  box-shadow: 0 4px 14px #0008;
+  color: #ffebbc;
+}
+
+.seleccion-objetivo {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.seleccion-objetivo strong,
+.seleccion-objetivo span {
+  display: block;
+}
+
+.seleccion-objetivo strong {
+  font: bold 20px Georgia, serif;
+}
+
+.seleccion-objetivo span {
+  margin-top: 3px;
+  font-size: 13px;
+}
+
+.seleccion-objetivo button {
+  padding: 7px 13px;
+  border: 1px solid #c2a56b;
+  border-radius: 7px;
+  background: #64352c;
+  color: #fff0ce;
+  font: bold 14px Georgia, serif;
+  cursor: pointer;
+}
+
+.seleccion-objetivo button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.mensaje-jugada {
+  border-color: #f09484;
+  color: #ffd9d0;
+  font-size: 15px;
+}
+
+/* Capa para la bola de nieve y su estela.
+   Pasa sobre los paneles sin interceptar clics. */
+.capa-bola-nieve {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.capa-bola-nieve svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 4px #9de6ff);
+}
+
+.bola-nieve-animada {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 32px;
+  height: 32px;
+  margin: -16px;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(
+    circle at 32% 25%,
+    #fff,
+    #eefaff 42%,
+    #a4c5df 85%
+  );
+  box-shadow:
+    inset -4px -5px 7px #86aac988,
+    0 0 14px #b8edff99;
+}
+
+/* Controles exclusivos de la demostración:
+   permiten probar defensas y rechazos sin conectar el backend. */
+.pruebas-ataque {
+  position: relative;
+  display: inline-block;
+}
+
+.pruebas-ataque > summary {
+  list-style: none;
+}
+
+.pruebas-ataque > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pruebas-ataque > div {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  z-index: 5;
+  display: grid;
+  gap: 8px;
+  width: 230px;
+  padding: 12px;
+  border: 1px solid #bd9b5c;
+  border-radius: 9px;
+  background: #152b26;
+  box-shadow: 0 5px 20px #0008;
+  color: #f3dfb3;
+  font-size: 12px;
+}
+
+.pruebas-ataque label {
+  display: grid;
+  gap: 4px;
+}
+
+.pruebas-ataque label:has(input) {
+  display: flex;
+  align-items: center;
+}
+
+.pruebas-ataque select {
+  width: 100%;
+  padding: 4px;
+  border: 1px solid #bd9b5c;
+  background: #233b2f;
+  color: #fff0ce;
+}
+
+/* Respetamos la preferencia de reducir las animaciones. */
+@media (prefers-reduced-motion: reduce) {
+  .capa-bola-nieve {
+    display: none;
+  }
+}
+
+/* Elevamos visualmente la ficha sin mover la distribución de la fila. */
+.fila-jugadores .panel-jugador {
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    filter 400ms ease;
+}
+
+/* El rival elegido conserva el destaque durante el ataque.
+   El teclado recibe la misma anticipación que el mouse. */
+.fila-jugadores .panel-jugador--objetivo-elegido,
+.fila-jugadores .panel-jugador--objetivo:has(
+  .elegir-objetivo-jugador:enabled:focus-visible
+) {
+  transform: translateY(-5px);
+  border-color: #fff0b8;
+  box-shadow:
+    0 0 20px #ffd36ca6,
+    inset 0 0 0 2px #ffe6a080;
+}
+
+/* Limitamos el hover a dispositivos con mouse para evitar
+   que el efecto quede pegado después de tocar una pantalla. */
+@media (hover: hover) and (pointer: fine) {
+  .fila-jugadores .panel-jugador--objetivo:has(
+    .elegir-objetivo-jugador:enabled:hover
+  ) {
+    transform: translateY(-5px);
+    border-color: #fff0b8;
+    box-shadow:
+      0 0 20px #ffd36ca6,
+      inset 0 0 0 2px #ffe6a080;
+  }
+}
+
+/* Conservamos el brillo sin desplazamiento si se solicita
+   reducir el movimiento. */
+@media (prefers-reduced-motion: reduce) {
+  .fila-jugadores .panel-jugador {
+    transition: none;
+  }
+
+  .fila-jugadores .panel-jugador--objetivo-elegido,
+  .fila-jugadores .panel-jugador--objetivo:has(
+    .elegir-objetivo-jugador:enabled:hover
+  ),
+  .fila-jugadores .panel-jugador--objetivo:has(
+    .elegir-objetivo-jugador:enabled:focus-visible
+  ) {
+    transform: none;
+  }
+}

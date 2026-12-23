@@ -143,12 +143,11 @@ export default function useMovimientoCarta({
         objeto.parent?.worldToLocal(actual.control);
       }
 
-      if (haciaMano) {
+      // Las cartas recibidas y las defensas rivales comienzan
+      // desde la zona de origen indicada por el movimiento.
+      if (haciaMano || movimiento.usarZonaOrigen) {
         const escala = leerZona(
-          movimiento.origen,
-          actual.inicio,
-          actual.giroInicio,
-          0.03
+          movimiento.origen, actual.inicio, actual.giroInicio, 0.03
         );
 
         if (escala == null) {

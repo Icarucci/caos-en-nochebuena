@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import FichaHabilidad from "./FichaHabilidad";
 import Vidas from "./Vidas";
+import EfectoDefensa from "./EfectoDefensa";
 
 // Agrupa los datos propios, la habilidad y el equipo activo.
 export default function PanelJugadorPropio({
@@ -13,6 +14,8 @@ export default function PanelJugadorPropio({
   puedeUsarHabilidad = false,
   alUsarHabilidad,
   alAbrirHabilidad,
+  efectoDefensa = null,
+  alFinalizarDefensa,
 }) {
   const panel = useRef(null);
   const hueco = useRef(null);
@@ -68,6 +71,11 @@ export default function PanelJugadorPropio({
       className="panel-propio panel-mesa"
       aria-label="Tu rol, habilidad y equipo"
     >
+      {/* El escudo se superpone al panel sin desplazar sus datos. */}
+      <EfectoDefensa
+        evento={efectoDefensa}
+        alFinalizar={alFinalizarDefensa}
+      />
       <div className="ficha-propia">
         <span className="retrato-propio" aria-hidden="true">
           {jugador.nombre.slice(0, 1)}

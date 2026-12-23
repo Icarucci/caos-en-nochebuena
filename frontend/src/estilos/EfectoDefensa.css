@@ -1,0 +1,102 @@
+/* El efecto se superpone al panel sin cambiar sus medidas
+   ni interceptar los clics. */
+.efecto-defensa {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: defensa-desvanecer 700ms ease-out both;
+}
+
+/* Destello que recorre visualmente el contorno del panel. */
+.efecto-defensa::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid #c4faff;
+  border-radius: inherit;
+  box-shadow:
+    0 0 18px #6eeaff,
+    inset 0 0 15px #b1f7ff88;
+  background: radial-gradient(
+    ellipse,
+    #a0f1ff38,
+    transparent 75%
+  );
+  animation: defensa-halo 700ms ease-out both;
+}
+
+/* El escudo adapta su tamaño al panel donde se muestra. */
+.efecto-defensa-escudo {
+  position: relative;
+  display: block;
+  width: min(65%, 92px);
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 0 9px #73eaff);
+  transform-origin: center;
+  animation: defensa-escudo 700ms ease-out both;
+}
+
+/* Aparición y desaparición de todo el efecto. */
+@keyframes defensa-desvanecer {
+  0% {
+    opacity: 0;
+  }
+
+  15%,
+  65% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+/* El escudo crece, hace un pequeño pulso y se desvanece. */
+@keyframes defensa-escudo {
+  0% {
+    transform: scale(0.45);
+  }
+
+  35% {
+    transform: scale(1.12);
+  }
+
+  60% {
+    transform: scale(1);
+  }
+
+  100% {
+    transform: scale(1.22);
+  }
+}
+
+/* El halo se expande suavemente alrededor de la ficha. */
+@keyframes defensa-halo {
+  0% {
+    transform: scale(0.98);
+  }
+
+  45% {
+    transform: scale(1.02);
+  }
+
+  100% {
+    transform: scale(1.05);
+  }
+}
+
+/* Si se solicita reducir el movimiento, mostramos
+   un destello estático que el componente retira después. */
+@media (prefers-reduced-motion: reduce) {
+  .efecto-defensa,
+  .efecto-defensa::before,
+  .efecto-defensa-escudo {
+    animation: none;
+  }
+}
