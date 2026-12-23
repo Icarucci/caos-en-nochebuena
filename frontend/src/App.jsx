@@ -6,11 +6,12 @@ import PanelJugadorPropio from "./componentes/PanelJugadorPropio";
 import PanelActividad from "./componentes/PanelActividad";
 import AvisoAccion from "./componentes/AvisoAccion";
 import PantallaAdaptable from "./componentes/PantallaAdaptable";
-import "./App.css";
+import "./estilos/App.css";
 
 const ALTO_CABECERA = 200;
 
-// Datos locales de demostración.
+// Datos locales para probar las interacciones.
+// Al conectar Spring Boot, vendrán del estado del servidor.
 const CARTAS_DE_PRUEBA = [
   {
     id: "bola",
@@ -70,9 +71,19 @@ const EQUIPO_DE_PRUEBA = {
   descripcion: "Colocalo en tu espacio de equipo.",
 };
 
+const SEGUNDO_EQUIPO_DE_PRUEBA = {
+  id: "bully",
+  nombre: "Bully navideño",
+  simbolo: "🎁",
+  categoria: "EQUIPO",
+  esDefensa: false,
+  descripcion: "Colocalo en tu espacio de equipo.",
+};
+
 const MANO_INICIAL = [
   ...CARTAS_DE_PRUEBA,
   EQUIPO_DE_PRUEBA,
+  SEGUNDO_EQUIPO_DE_PRUEBA,
 ];
 
 const DESCARTE_INICIAL = [
@@ -165,8 +176,13 @@ const MENSAJES_INICIALES = [
   },
 ];
 
+// El tipo indica si requiere una activación.
+// Su disponibilidad se calcula por separado.
 const HABILIDAD_PROPIA = {
   nombre: "Zafaroni",
+  tipo: "ACTIVA",
+  simbolo: "↗",
+  imagen: "/images/habilidades/zafaroni.png",
   descripcion:
     "Cuando una Bola de nieve esté por quitarte una vida, " +
     "podés descartar tu equipo para bloquearla.",
@@ -186,6 +202,8 @@ export default function App() {
   const [mensajes, setMensajes] = useState(MENSAJES_INICIALES);
   const [resultado, setResultado] = useState("");
 
+  // Evitamos iniciar otra operación de equipo mientras
+  // todavía se está colocando, retirando o reemplazando.
   const equipoEnMovimiento = Object.values(
     movimientosCartas
   ).some(
@@ -194,10 +212,17 @@ export default function App() {
       movimiento.destino.zona === "EQUIPO"
   );
 
-  // Permisos locales de prueba.
-  // Al conectar Spring Boot, vendrán del servidor.
+  // Permiso local de Zafaroni para esta demostración:
+  // debemos estar recibiendo un ataque y tener equipo disponible.
+  const puedeUsarHabilidad =
+    HABILIDAD_PROPIA.tipo === "ACTIVA" &&
+    ataquePendiente &&
+    vidas > 0 &&
+    Boolean(equipo) &&
+    !equipoEnMovimiento;
+
   const cartasEquipables =
-    !ataquePendiente && !equipo && !equipoEnMovimiento
+    !ataquePendiente && !equipoEnMovimiento
       ? cartas
           .filter(
             (actual) =>
@@ -220,6 +245,7 @@ export default function App() {
         ...(equipo && !equipoEnMovimiento ? [equipo.id] : []),
       ];
 
+  // Nuestros datos públicos reflejan el estado actual.
   const jugadores = JUGADORES_DE_PRUEBA.map((jugador) =>
     jugador.id === "ignacio"
       ? {
@@ -303,6 +329,7 @@ export default function App() {
   }
 
   function equiparCarta(cartaId, origenVisual) {
+    // Validamos el equipo nuevo antes de retirar el anterior.
     if (!cartasEquipables.includes(cartaId)) {
       return;
     }
@@ -327,17 +354,40 @@ export default function App() {
         zona: "EQUIPO",
         jugadorId: "ignacio",
       },
+      enEspera: Boolean(equipo),
     };
 
+    const retirada = equipo
+      ? {
+          id: crypto.randomUUID(),
+          cartaId: equipo.id,
+          origen: {
+            zona: "EQUIPO",
+            jugadorId: "ignacio",
+          },
+          destino: {
+            zona: "DESCARTE",
+            jugadorId: null,
+          },
+          desbloquea: movimiento.id,
+        }
+      : null;
+
+    // El reemplazo reserva ambos movimientos.
+    // El nuevo espera hasta que termine la retirada anterior.
     setMovimientosCartas((actuales) => ({
       ...actuales,
       [cartaId]: movimiento,
+      ...(retirada ? { [equipo.id]: retirada } : {}),
     }));
 
     setCartasEnTransito((actuales) => ({
       ...actuales,
       [cartaId]: elegida,
+      ...(equipo ? { [equipo.id]: equipo } : {}),
     }));
+
+    setEquipo(null);
 
     setCartas((actuales) =>
       actuales.filter((actual) => actual.id !== cartaId)
@@ -347,7 +397,7 @@ export default function App() {
     setArrastreEquipo(null);
   }
 
-  // Acción de demostración para probar equipo → descarte.
+  // Control local para probar una retirada sin reemplazo.
   function desequiparCarta(origenVisual) {
     if (!equipo || ataquePendiente || equipoEnMovimiento) {
       return;
@@ -381,12 +431,72 @@ export default function App() {
     setCartaSeleccionada(null);
   }
 
-  function recibirDanio() {
-    if (!ataquePendiente) {
+  // Prueba visual de Zafaroni.
+  // En la integración, Spring Boot autorizará y resolverá el efecto.
+  function usarHabilidad() {
+    if (!puedeUsarHabilidad) {
       return;
     }
 
-    setVidas((anteriores) => anteriores - 1);
+    const movimiento = {
+      id: crypto.randomUUID(),
+      cartaId: equipo.id,
+      origen: {
+        zona: "EQUIPO",
+        jugadorId: "ignacio",
+      },
+      destino: {
+        zona: "DESCARTE",
+        jugadorId: null,
+      },
+    };
+
+    setMovimientosCartas((actuales) => ({
+      ...actuales,
+      [equipo.id]: movimiento,
+    }));
+
+    setCartasEnTransito((actuales) => ({
+      ...actuales,
+      [equipo.id]: equipo,
+    }));
+
+    // El equipo bloquea el ataque: no modificamos las vidas.
+    setEquipo(null);
+    setAtaquePendiente(false);
+    setCartaSeleccionada(null);
+
+    agregarMensaje(
+      "Ignacio usa Zafaroni y descarta su equipo " +
+        "para bloquear la Bola de nieve."
+    );
+  }
+
+  // Permite volver a ensayar una defensa después de equiparnos.
+  function probarAtaque() {
+    if (
+      ataquePendiente ||
+      equipoEnMovimiento ||
+      vidas <= 0
+    ) {
+      return;
+    }
+
+    setAtaquePendiente(true);
+    setCartaSeleccionada(null);
+
+    agregarMensaje(
+      "Julieta lanza una Bola de nieve a Ignacio " +
+        "en la prueba visual."
+    );
+  }
+
+  function recibirDanio() {
+    if (!ataquePendiente || vidas <= 0) {
+      return;
+    }
+
+    setVidas((anteriores) => Math.max(0, anteriores - 1));
     setAtaquePendiente(false);
     setCartaSeleccionada(null);
     setResultado("Ignacio recibe 1 de daño.");
@@ -562,6 +672,7 @@ export default function App() {
   }
 
   function finalizarMovimiento(movimiento) {
+    // Ignoramos avisos de movimientos cancelados o reemplazados.
     if (
       movimientosCartas[movimiento.cartaId]?.id !==
       movimiento.id
@@ -585,6 +696,13 @@ export default function App() {
           ...actuales,
           cartaEnVuelo,
         ]);
+
+        if (movimiento.origen.zona === "EQUIPO") {
+          agregarMensaje(
+            `Ignacio desequipa ${cartaEnVuelo.nombre} ` +
+              "y lo envía al descarte."
+          );
+        }
       } else if (
         movimiento.destino.zona === "MANO" &&
         movimiento.destino.jugadorId !== "ignacio"
@@ -613,6 +731,22 @@ export default function App() {
 
       const restantes = { ...actuales };
       delete restantes[movimiento.cartaId];
+
+      // El equipo anterior ya llegó al descarte.
+      // Ahora puede comenzar la entrada de su reemplazo.
+      if (movimiento.desbloquea) {
+        const siguiente = Object.values(restantes).find(
+          (actual) => actual.id === movimiento.desbloquea
+        );
+
+        if (siguiente) {
+          restantes[siguiente.cartaId] = {
+            ...siguiente,
+            enEspera: false,
+          };
+        }
+      }
+
       return restantes;
     });
   }
@@ -702,6 +836,19 @@ export default function App() {
               Probar descarte
             </button>
 
+            <button
+              className="insignia"
+              type="button"
+              onClick={probarAtaque}
+              disabled={
+                ataquePendiente ||
+                equipoEnMovimiento ||
+                vidas <= 0
+              }
+            >
+              Probar ataque
+            </button>
+
             <select
               className="insignia"
               aria-label="Probar transferencia desde un jugador"
@@ -785,6 +932,9 @@ export default function App() {
               arrastrandoEquipo={Boolean(arrastreEquipo)}
               alInspeccionarEquipo={setCartaSeleccionada}
               habilidad={HABILIDAD_PROPIA}
+              puedeUsarHabilidad={puedeUsarHabilidad}
+              alUsarHabilidad={usarHabilidad}
+              alAbrirHabilidad={() => setCartaSeleccionada(null)}
             />
 
             <PanelActividad

@@ -35,7 +35,6 @@ export default function Carta3D({
 }) {
   const grupo = useRef();
 
-  // Los cambios posteriores se animan mediante useFrame.
   const [posicionInicial] = useState(() => [...posicion]);
 
   const [rotacionInicial] = useState(() => [
@@ -95,34 +94,72 @@ export default function Carta3D({
   useFrame(({ scene }, delta) => {
     const objeto = grupo.current;
 
-    if (!objeto || controlaMovimiento.current) {
+    if (!objeto) {
       return;
     }
 
-    // El equipo colocado acompaña al hueco del panel,
-    // incluso cuando cambia el tamaño de la ventana.
+    // La carta vuelve a mostrarse al inspeccionarla
+    // o cuando comienza su viaje hacia el descarte.
+    objeto.visible = true;
+
+    if (controlaMovimiento.current) {
+      return;
+    }
+
     if (zonaReposo && !inspeccionando && !arrastrando) {
+      const espacio = document.getElementById(
+        "hueco-equipo-ignacio"
+      );
+
+      // Ocultamos el equipo actual mientras previsualizamos otro.
+      objeto.visible = !espacio?.hasAttribute(
+        "data-previsualizando"
+      );
+
       const referencia = scene.getObjectByName(zonaReposo);
 
       if (referencia) {
-        referencia.getWorldPosition(objeto.position);
-        referencia.getWorldQuaternion(objeto.quaternion);
+        const posicionDestino = referencia.getWorldPosition(
+          new Vector3()
+        );
 
-        const escala = referencia.getWorldScale(
+        const giroDestino = referencia.getWorldQuaternion(
+          new Quaternion()
+        );
+
+        let escalaDestino = referencia.getWorldScale(
           new Vector3()
         ).x;
 
+        // Convertimos el destino a las coordenadas del grupo de la carta.
         if (objeto.parent) {
-          objeto.parent.worldToLocal(objeto.position);
+          objeto.parent.worldToLocal(posicionDestino);
 
           const giroPadre = objeto.parent
             .getWorldQuaternion(new Quaternion())
             .invert();
 
-          objeto.quaternion.premultiply(giroPadre);
+          giroDestino.premultiply(giroPadre);
+
+          escalaDestino /=
+            objeto.parent.getWorldScale(new Vector3()).x;
         }
 
-        objeto.scale.setScalar(escala);
+        // Regresamos suavemente, sin saltar directamente al equipo.
+        // El avance se adapta al tiempo entre fotogramas.
+        const avance = 1 - Math.exp(-10 * delta);
+
+        objeto.position.lerp(posicionDestino, avance);
+        objeto.quaternion.slerp(giroDestino, avance);
+
+        objeto.scale.setScalar(
+          MathUtils.damp(
+            objeto.scale.x,
+            escalaDestino,
+            10,
+            delta
+          )
+        );
       }
 
       return;
@@ -261,7 +298,6 @@ export default function Carta3D({
         }
       />
 
-      {/* El texto pertenece a la superficie 3D de la carta. */}
       <mesh position={[0, 0, 0.012]}>
         <planeGeometry args={[1.23, 1.81]} />
         <meshStandardMaterial

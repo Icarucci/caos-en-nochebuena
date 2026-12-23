@@ -120,7 +120,10 @@
 .interfaz-mesa { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .interfaz-mesa > aside, .interfaz-mesa > button { pointer-events: auto; }
 /* La inspección queda libre de paneles; tocar fuera sigue llegando al lienzo. */
-.pantalla-juego--inspeccion .interfaz-mesa { visibility: hidden; }
+/* Durante la inspección conservamos visible el panel propio. */
+.pantalla-juego--inspeccion .interfaz-mesa > :not(.panel-propio) {
+  visibility: hidden;
+}
 .panel-mesa {
   border: 1px solid var(--oro); border-radius: 15px;
   background: linear-gradient(140deg, #23342bec, #101e19f5);

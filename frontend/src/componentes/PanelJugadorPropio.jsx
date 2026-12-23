@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
+import FichaHabilidad from "./FichaHabilidad";
 
+// Agrupa los datos propios, la habilidad y el equipo activo.
 export default function PanelJugadorPropio({
   jugador,
   habilidad,
@@ -7,6 +9,9 @@ export default function PanelJugadorPropio({
   equipoEnMovimiento = false,
   arrastrandoEquipo = false,
   alInspeccionarEquipo,
+  puedeUsarHabilidad = false,
+  alUsarHabilidad,
+  alAbrirHabilidad,
 }) {
   const panel = useRef(null);
   const hueco = useRef(null);
@@ -20,7 +25,8 @@ export default function PanelJugadorPropio({
         return;
       }
 
-      // Las medidas locales se mantienen aunque escale el tablero.
+      // Las medidas locales mantienen alineado el espacio
+      // de equipo aunque cambie la escala del tablero.
       contenedor.style.setProperty(
         "--hueco-x",
         `${espacio.offsetLeft}px`
@@ -72,9 +78,20 @@ export default function PanelJugadorPropio({
 
           <p
             className="vidas-propias"
-            aria-label={`${jugador.vidas} vidas`}
+            role="status"
+            aria-label={
+              jugador.vidas > 0
+                ? `${jugador.vidas} vidas`
+                : "Sin vidas. Fuiste eliminado"
+            }
           >
-            {"♥".repeat(jugador.vidas)}
+            {jugador.vidas > 0 ? (
+              "♥".repeat(jugador.vidas)
+            ) : (
+              <span className="estado-eliminado">
+                Fuiste eliminado
+              </span>
+            )}
           </p>
 
           <span className="rol-propio">
@@ -84,15 +101,16 @@ export default function PanelJugadorPropio({
       </div>
 
       <div className="recursos-propios">
-        <details className="ficha-habilidad">
-          <summary>
-            <span aria-hidden="true">↗</span>
-            {habilidad.nombre}
-          </summary>
+        {/* La ficha decide qué mostrar según el tipo
+            de habilidad y su disponibilidad actual. */}
+        <FichaHabilidad
+          habilidad={habilidad}
+          puedeUsarse={puedeUsarHabilidad}
+          alUsar={alUsarHabilidad}
+          alAbrir={alAbrirHabilidad}
+        />
 
-          <p>{habilidad.descripcion}</p>
-        </details>
-
+        {/* Conservamos el espacio y las medidas del equipo. */}
         <div className="ficha-equipo">
           <span>Equipo</span>
 

@@ -102,6 +102,7 @@ export default function useMovimientoCarta({
       if (objeto.parent) {
         objeto.parent.worldToLocal(posicion);
         objeto.parent.getWorldQuaternion(actual.giroPadre);
+
         giro.premultiply(actual.giroPadre.invert());
       }
 
@@ -110,8 +111,6 @@ export default function useMovimientoCarta({
       );
     }
 
-    // Solo usamos la distribución de nuestra mano
-    // cuando nosotros somos el destinatario.
     const haciaMano =
       movimiento.destino.zona === "MANO" &&
       movimiento.destino.jugadorId === jugadorPropioId;
@@ -120,7 +119,6 @@ export default function useMovimientoCarta({
       actual.id = movimiento.id;
       actual.transcurrido = 0;
 
-      // La curva sirve tanto para recibir como para entregar.
       actual.usaControl =
         movimiento.origen.zona === "MANO" &&
         movimiento.destino.zona === "MANO";
@@ -160,7 +158,6 @@ export default function useMovimientoCarta({
 
         actual.escalaInicio = escala;
       } else if (movimiento.origenVisual) {
-        // Conservamos la pose capturada al usar una carta.
         const origen = movimiento.origenVisual;
 
         actual.inicio.fromArray(origen.posicion);
@@ -179,8 +176,6 @@ export default function useMovimientoCarta({
             objeto.parent.getWorldScale(actual.destino).x;
         }
       } else {
-        // Una entrega comienza desde su posición visible,
-        // incluso si está ampliada o todavía se está moviendo.
         actual.inicio.copy(objeto.position);
         actual.giroInicio.copy(objeto.quaternion);
         actual.escalaInicio = objeto.scale.x;
@@ -209,7 +204,12 @@ export default function useMovimientoCarta({
       return;
     }
 
-    // Nuestra mano puede reorganizarse durante una llegada.
+    // Durante un reemplazo, la carta nueva espera
+    // a que el equipo anterior llegue al descarte.
+    if (movimiento.enEspera) {
+      return;
+    }
+
     if (haciaMano) {
       actual.destino.fromArray(posicionMano);
 
