@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import FichaHabilidad from "./FichaHabilidad";
+import Vidas from "./Vidas";
 
 // Agrupa los datos propios, la habilidad y el equipo activo.
 export default function PanelJugadorPropio({
@@ -25,8 +26,7 @@ export default function PanelJugadorPropio({
         return;
       }
 
-      // Las medidas locales mantienen alineado el espacio
-      // de equipo aunque cambie la escala del tablero.
+      // Conservamos la alineación del equipo aunque escale el tablero.
       contenedor.style.setProperty(
         "--hueco-x",
         `${espacio.offsetLeft}px`
@@ -76,22 +76,14 @@ export default function PanelJugadorPropio({
         <div>
           <h2>{jugador.nombre}</h2>
 
-          <p
-            className="vidas-propias"
-            role="status"
-            aria-label={
-              jugador.vidas > 0
-                ? `${jugador.vidas} vidas`
-                : "Sin vidas. Fuiste eliminado"
-            }
-          >
-            {jugador.vidas > 0 ? (
-              "♥".repeat(jugador.vidas)
-            ) : (
-              <span className="estado-eliminado">
-                Fuiste eliminado
-              </span>
-            )}
+          {/* Vidas detecta las pérdidas y conserva el corazón
+              hasta que termina su animación. */}
+          <p className="vidas-propias">
+            <Vidas
+              cantidad={jugador.vidas}
+              textoEliminado="Fuiste eliminado"
+              anunciar
+            />
           </p>
 
           <span className="rol-propio">
@@ -101,8 +93,6 @@ export default function PanelJugadorPropio({
       </div>
 
       <div className="recursos-propios">
-        {/* La ficha decide qué mostrar según el tipo
-            de habilidad y su disponibilidad actual. */}
         <FichaHabilidad
           habilidad={habilidad}
           puedeUsarse={puedeUsarHabilidad}
@@ -110,7 +100,6 @@ export default function PanelJugadorPropio({
           alAbrir={alAbrirHabilidad}
         />
 
-        {/* Conservamos el espacio y las medidas del equipo. */}
         <div className="ficha-equipo">
           <span>Equipo</span>
 

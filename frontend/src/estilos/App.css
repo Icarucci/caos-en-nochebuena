@@ -349,3 +349,55 @@
 .hueco-equipo[data-previsualizando] > span {
   visibility: hidden;
 }
+
+/* Conservamos el espacio de cartas y equipo para evitar desplazamientos. */
+.datos-jugador {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+}
+
+.rol-revelado {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  max-width: 100%;
+}
+
+.rol-revelado > small {
+  font-size: 9px;
+  color: #c6b58e;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.rol-revelado > strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #fff0c5;
+  font: bold 15px/1.15 Georgia, serif;
+}
+
+/* Ocultamos los datos cuando terminó el último estallido.
+   visibility conserva sus dimensiones. */
+.panel-jugador:has(.indicador-vidas[data-eliminado="true"])
+  .datos-jugador > .cartas-jugador,
+.panel-jugador:has(.indicador-vidas[data-eliminado="true"])
+  .datos-jugador > .equipo-jugador {
+  visibility: hidden;
+}
+
+.panel-jugador:has(.indicador-vidas[data-eliminado="true"])
+  .rol-revelado {
+  display: flex;
+}

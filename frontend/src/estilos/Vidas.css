@@ -1,0 +1,204 @@
+/* Conservamos el alto de las vidas aunque lleguen a cero. */
+.vidas-propias {
+  display: flex;
+  align-items: center;
+  height: 1em;
+  min-height: 1em;
+}
+
+.vidas-jugador {
+  display: flex;
+  align-items: center;
+  min-height: 1em;
+}
+
+/* Reservamos el ancho de los corazones para que no se recentren. */
+.indicador-vidas {
+  position: relative;
+  display: inline-block;
+  flex: 0 0 auto;
+  height: 1em;
+  min-height: 1em;
+
+  width: calc(
+    var(--cantidad-huecos) * 1em +
+    (var(--cantidad-huecos) - 1) * 0.1em
+  );
+
+  line-height: 1;
+  letter-spacing: normal;
+  vertical-align: middle;
+  overflow: visible;
+}
+
+/* Cada corazón conserva su posición dentro de la fila. */
+.vida-corazon,
+.vida-perdida {
+  position: absolute;
+  top: 0;
+  left: calc(var(--indice-vida) * 1.1em);
+  display: block;
+  width: 1em;
+  height: 1em;
+  pointer-events: none;
+}
+
+.vida-dibujo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 1px 1px #0007);
+}
+
+/* Este contenedor permanece hasta que termina todo el efecto. */
+.vida-perdida {
+  z-index: 2;
+  animation: vida-finalizar 800ms linear forwards;
+}
+
+/* El dibujo se infla y desaparece al estallar. */
+.vida-perdida > .vida-dibujo {
+  transform-origin: center;
+  animation: vida-inflar-estallar 480ms ease-out forwards;
+}
+
+/* Las partículas aparecen después de comenzar la inflación. */
+.vida-particula {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0.16em;
+  height: 0.12em;
+  border-radius: 2px;
+  background: #ff8291;
+  box-shadow: 0 0 0.12em #ffb3b7;
+  opacity: 0;
+  animation: vida-esparcir 500ms 250ms ease-out forwards;
+}
+
+.vida-particula:nth-of-type(even) {
+  background: #ffd1cb;
+}
+
+@keyframes vida-inflar-estallar {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+  45% {
+    transform: scale(1.45);
+    opacity: 1;
+  }
+
+  65% {
+    transform: scale(1.55);
+    opacity: 1;
+  }
+
+  78%,
+  100% {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+
+@keyframes vida-esparcir {
+  0% {
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 0;
+  }
+
+  15% {
+    opacity: 1;
+  }
+
+  100% {
+    transform:
+      translate(
+        calc(-50% + var(--particula-x)),
+        calc(-50% + var(--particula-y))
+      )
+      rotate(var(--particula-giro))
+      scale(0.15);
+    opacity: 0;
+  }
+}
+
+/* El final de esta animación permite retirar el corazón perdido. */
+@keyframes vida-finalizar {
+  0%,
+  99% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+/* El cartel ocupa el espacio reservado sin desplazar los datos. */
+.indicador-vidas > .estado-eliminado {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 6px;
+  border: 1px solid #cb7771;
+  border-radius: 5px;
+  background: #53272b;
+  color: #ffd4cc;
+  font: bold 13px/1 Georgia, serif;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+
+.vidas-jugador .estado-eliminado {
+  font-size: 10px;
+  padding: 3px 4px;
+}
+
+/* Respetamos la preferencia de reducir animaciones del dispositivo. */
+@media (prefers-reduced-motion: reduce) {
+  .vida-perdida {
+    animation-duration: 1ms;
+  }
+
+  .vida-perdida > .vida-dibujo {
+    animation: none;
+    opacity: 0;
+  }
+
+  .vida-particula {
+    display: none;
+  }
+}
+
+/* Transición suave del panel superior hacia blanco y negro. */
+.panel-jugador {
+  filter: grayscale(0);
+  transition:
+    filter 400ms ease,
+    border-color 400ms ease,
+    box-shadow 400ms ease;
+}
+
+/* Se aplica después de finalizar la animación de la última vida. */
+.panel-jugador:has(.indicador-vidas[data-eliminado="true"]) {
+  filter: grayscale(1);
+  border-color: #949a96;
+
+  /* Reemplazamos también cualquier brillo de turno activo. */
+  box-shadow:
+    inset 0 0 0 3px #111e1955,
+    0 3px 6px #0005;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-jugador {
+    transition: none;
+  }
+}

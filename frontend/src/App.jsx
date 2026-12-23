@@ -253,6 +253,11 @@ export default function App() {
           vidas,
           cartas: cartas.length,
           equipo: equipo?.nombre ?? null,
+
+          // En esta demostración revelamos nuestro rol al quedar eliminados.
+          // En la partida real, rolPublico vendrá del servidor.
+          rolPublico:
+            vidas <= 0 ? "Rodolfo" : jugador.rolPublico,
         }
       : {
           ...jugador,
