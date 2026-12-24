@@ -60,13 +60,13 @@ const roles = {
 
   ARREPENTIDO: {
     nombre: "Arrepentido",
-    bando: "Tu bando cambia en el turno 13",
+    bando: "Tu bando cambia a medio día",
     imagen: "/images/roles/arrepentido.png",
     simbolo: "✦",
     objetivo:
-      "Del turno 1 al 12, ayudá a eliminar a Papá Noel. Del turno 13 al 24, ayudalo a sobrevivir.",
+        "Durante la primera mitad de la partida, debés ayudar a eliminar a Papá Noel. Al llegar a las 13:00, cambiás de bando y debés ayudarlo a sobrevivir.",
     victoria:
-      "Del turno 1 al 12 ganás si cae Papá Noel. Del turno 13 al 24 ganás si gana Papá Noel.",
+        "Si Papá Noel es eliminado antes de las 13:00, ganás con los ladrones. A partir de las 13:00, ganás con el bando de Papá Noel.",
   },
 };
 

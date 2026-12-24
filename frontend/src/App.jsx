@@ -27,8 +27,9 @@ import {
   HABILIDADES_PUBLICAS_DE_PRUEBA,
   obtenerEquipoPublico,
 } from "./pruebas/datosInspeccionDePrueba";
-
+import { ROLES_PROPIOS_DE_PRUEBA } from "./pruebas/rolesDePrueba";
 import "./estilos/App.css";
+
 
 const ALTO_CABECERA = 200;
 
@@ -250,6 +251,9 @@ export default function App() {
 
   const [efectosDefensa, setEfectosDefensa] = useState({});
 
+  // Selector temporal para consultar los seis roles.
+  const [rolDePrueba, setRolDePrueba] = useState("Rodolfo");
+
   const [habilidadId, setHabilidadId] = useState("ZAFARONI");
   const [habilidadUsadaEsteTurno, setHabilidadUsadaEsteTurno] =
     useState(false);
@@ -303,8 +307,11 @@ export default function App() {
           vidas,
           cartas: cartas.length,
           equipo: equipo?.nombre ?? null,
+          // Papá Noel es público; los demás se revelan al ser eliminados.
           rolPublico:
-            vidas <= 0 ? "Rodolfo" : jugador.rolPublico,
+            vidas <= 0 || rolDePrueba === "Papá Noel"
+              ? rolDePrueba
+              : jugador.rolPublico,
         }
       : {
           ...jugador,
@@ -1462,6 +1469,7 @@ export default function App() {
   }
 
   function reiniciarVista() {
+    setRolDePrueba("Rodolfo");
     setJugadorInspeccionado(null);
 
     sesion.current += 1;
@@ -1707,6 +1715,30 @@ export default function App() {
                   Nuevo turno de prueba
                 </button>
 
+                {/* Control temporal: el servidor asignará el rol real. */}
+                <label>
+                  Rol propio (prueba)
+
+                  <select
+                    aria-label="Rol propio de prueba"
+                    value={rolDePrueba}
+                    disabled={interaccionBloqueada}
+                    onChange={(evento) => {
+                      setRolDePrueba(evento.target.value);
+
+                      // Cerramos otras inspecciones al cambiar de rol.
+                      setCartaSeleccionada(null);
+                      setJugadorInspeccionado(null);
+                    }}
+                  >
+                    {ROLES_PROPIOS_DE_PRUEBA.map((rol) => (
+                      <option key={rol} value={rol}>
+                        {rol}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
                 <label>
                   Habilidad propia (prueba)
 
@@ -1842,7 +1874,7 @@ export default function App() {
               jugador={{
                 nombre: "Ignacio",
                 vidas,
-                rol: "Rodolfo",
+                rol: rolDePrueba,
                 equipo: equipo?.nombre ?? null,
               }}
               equipo={equipo}
