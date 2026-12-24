@@ -4,6 +4,7 @@ import FichaHabilidad from "./FichaHabilidad";
 import Vidas from "./Vidas";
 import EfectoDefensa from "./EfectoDefensa";
 import EscudoHabilidad from "./EscudoHabilidad";
+import FichaRol from "./FichaRol";
 
 // Recibe los datos del jugador que utiliza esta pantalla.
 export default function PanelJugadorPropio({
@@ -97,9 +98,10 @@ export default function PanelJugadorPropio({
             />
           </p>
 
-          <span className="rol-propio">
-            Tu rol: {jugador.rol}
-          </span>
+          <FichaRol
+            rol={jugador.rol}
+            alAbrir={alAbrirHabilidad}
+          />
         </div>
       </div>
 
