@@ -1,0 +1,19 @@
+Dorso del regalo — Caos en Nochebuena
+
+INSTALACIÓN
+Copiar el contenido de frontend del ZIP dentro de tu carpeta frontend.
+Agregar la imagen WebP, useDorsoCarta.js y DorsoCarta.jsx.
+Reemplazar useRecursosPila.js y Carta3D.jsx.
+Recargar la página con Ctrl+F5.
+
+RESULTADO
+El diseño del regalo se utiliza en el mazo, la mezcla, los robos ajenos y los reversos de las cartas 3D.
+La imagen optimizada es public/images/cartas/dorso-regalo.webp (768 x 1152 píxeles, unos 317 KB).
+useTexture comparte una sola textura entre las cartas. Los actores individuales liberan únicamente su geometría local.
+Los robos ajenos continúan mostrando el dorso en ambos lados y no reciben el contenido de la carta.
+El reverso de Carta3D es una superficie redondeada independiente detrás del cuerpo.
+
+VALIDACIÓN
+npm run lint
+npm run build
+Comprobado en navegador: una descarga, una textura compartida, robos ajenos, mezcla, reutilización después de reiniciar y vista móvil.

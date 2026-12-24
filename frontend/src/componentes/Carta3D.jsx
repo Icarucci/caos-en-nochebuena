@@ -5,6 +5,7 @@ import { MathUtils, Quaternion, Vector3 } from "three";
 import { crearTexturaCarta } from "../graficos/crearTexturaCarta";
 import BrilloCarta from "./BrilloCarta";
 import CuerpoCarta from "./CuerpoCarta";
+import DorsoCarta from "./DorsoCarta";
 import useGiroInspeccion from "../hooks/useGiroInspeccion";
 import useMovimientoCarta from "../hooks/useMovimientoCarta";
 import useReordenarCarta from "../hooks/useReordenarCarta";
@@ -34,18 +35,11 @@ export default function Carta3D({
   rotacionAmpliada = -1,
 }) {
   const grupo = useRef();
-
+  // La ubicación inicial se fija una sola vez; useFrame anima los destinos nuevos.
   const [posicionInicial] = useState(() => [...posicion]);
-
-  const [rotacionInicial] = useState(() => [
-    rotacionEnMano,
-    0,
-    inclinacion,
-  ]);
-
+  const [rotacionInicial] = useState(() => [rotacionEnMano, 0, inclinacion]);
   const enMovimiento = Boolean(movimiento);
   const inspeccionando = seleccionada && !enMovimiento;
-
   const controlaMovimiento = useMovimientoCarta({
     grupo,
     movimiento,
@@ -55,193 +49,104 @@ export default function Carta3D({
     inclinacion,
     alFinalizar: alFinalizarMovimiento,
   });
-
-  const { giro, iniciarGiro, girando } =
-    useGiroInspeccion(inspeccionando);
-
+  const { giro, iniciarGiro, girando } = useGiroInspeccion(inspeccionando);
   const [sobreCarta, setSobreCarta] = useState(false);
-
   const {
-    arrastrando,
-    posicionArrastre,
-    escalaArrastre,
-    iniciarArrastre,
-    ignorarClick,
+    arrastrando, posicionArrastre, escalaArrastre, iniciarArrastre, ignorarClick,
   } = useReordenarCarta({
-    grupo,
-    cartaId: carta.id,
-    indiceMano,
-    posicionesMano,
-    habilitado:
-      !seleccionada &&
-      !enMovimiento &&
-      typeof alReordenar === "function",
-    alReordenar,
-    puedeEquiparse,
-    alEquipar,
-    alCambiarArrastreEquipo,
+    grupo, cartaId: carta.id, indiceMano, posicionesMano,
+    habilitado: !seleccionada && !enMovimiento && typeof alReordenar === "function",
+    alReordenar, puedeEquiparse, alEquipar, alCambiarArrastreEquipo,
   });
 
+  // Solo regeneramos la imagen si cambian los datos de la carta.
   const textura = useMemo(
     () => crearTexturaCarta(carta),
     [carta]
   );
 
   useEffect(() => {
+    // Liberamos la textura cuando deja de utilizarse.
     return () => textura.dispose();
   }, [textura]);
 
   useFrame(({ scene }, delta) => {
     const objeto = grupo.current;
 
-    if (!objeto) {
-      return;
-    }
-
-    // La carta vuelve a mostrarse al inspeccionarla
-    // o cuando comienza su viaje hacia el descarte.
+    if (!objeto) return;
+    // Recuperamos la visibilidad al iniciar una salida del equipo.
     objeto.visible = true;
-
     if (controlaMovimiento.current) {
       return;
     }
 
     if (zonaReposo && !inspeccionando && !arrastrando) {
-      const espacio = document.getElementById(
-        "hueco-equipo-ignacio"
-      );
-
-      // Ocultamos el equipo actual mientras previsualizamos otro.
-      objeto.visible = !espacio?.hasAttribute(
-        "data-previsualizando"
-      );
-
+      // Durante la vista previa mostramos solo la carta que se está arrastrando.
+      objeto.visible = !document.getElementById("hueco-equipo-ignacio")?.hasAttribute("data-previsualizando");
       const referencia = scene.getObjectByName(zonaReposo);
-
       if (referencia) {
-        const posicionDestino = referencia.getWorldPosition(
-          new Vector3()
-        );
+        const posicionDestino = referencia.getWorldPosition(new Vector3());
+        const giroDestino = referencia.getWorldQuaternion(new Quaternion());
+        let escalaDestino = referencia.getWorldScale(new Vector3()).x;
 
-        const giroDestino = referencia.getWorldQuaternion(
-          new Quaternion()
-        );
-
-        let escalaDestino = referencia.getWorldScale(
-          new Vector3()
-        ).x;
-
-        // Convertimos el destino a las coordenadas del grupo de la carta.
         if (objeto.parent) {
           objeto.parent.worldToLocal(posicionDestino);
-
-          const giroPadre = objeto.parent
-            .getWorldQuaternion(new Quaternion())
-            .invert();
-
+          const giroPadre = objeto.parent.getWorldQuaternion(new Quaternion()).invert();
           giroDestino.premultiply(giroPadre);
-
-          escalaDestino /=
-            objeto.parent.getWorldScale(new Vector3()).x;
+          escalaDestino /= objeto.parent.getWorldScale(new Vector3()).x;
         }
 
-        // Regresamos suavemente, sin saltar directamente al equipo.
-        // El avance se adapta al tiempo entre fotogramas.
+        // Regresamos gradualmente al espacio de equipo al cerrar la inspección.
         const avance = 1 - Math.exp(-10 * delta);
-
         objeto.position.lerp(posicionDestino, avance);
         objeto.quaternion.slerp(giroDestino, avance);
-
-        objeto.scale.setScalar(
-          MathUtils.damp(
-            objeto.scale.x,
-            escalaDestino,
-            10,
-            delta
-          )
-        );
+        objeto.scale.setScalar(MathUtils.damp(objeto.scale.x, escalaDestino, 10, delta));
       }
-
       return;
     }
 
-    const destinoX = arrastrando
-      ? posicionArrastre.current.x
-      : inspeccionando
-        ? posicionAmpliada[0]
-        : posicion[0];
+    const destinoX = arrastrando ? posicionArrastre.current.x
+      : inspeccionando ? posicionAmpliada[0] : posicion[0];
+    // La mano está elevada para poder inclinar las cartas sin atravesar la mesa.
+    const destinoY = arrastrando ? posicionArrastre.current.y : inspeccionando
+      ? posicionAmpliada[1]
+      : !enMovimiento && sobreCarta
+        ? posicion[1] + 0.16
+        : posicion[1];
 
-    const destinoY = arrastrando
-      ? posicionArrastre.current.y
-      : inspeccionando
-        ? posicionAmpliada[1]
-        : !enMovimiento && sobreCarta
-          ? posicion[1] + 0.16
-          : posicion[1];
+    const destinoZ = arrastrando ? posicionArrastre.current.z
+      : inspeccionando ? posicionAmpliada[2] : posicion[2];
 
-    const destinoZ = arrastrando
-      ? posicionArrastre.current.z
-      : inspeccionando
-        ? posicionAmpliada[2]
-        : posicion[2];
+    // Las cartas de la mano también tienen más presencia.
+    const escala = arrastrando ? escalaArrastre.current
+      : inspeccionando ? escalaAmpliada : escalaEnMano;
 
-    const escala = arrastrando
-      ? escalaArrastre.current
-      : inspeccionando
-        ? escalaAmpliada
-        : escalaEnMano;
-
-    const rotacionX = arrastrando
-      ? rotacionAmpliada
-      : inspeccionando
-        ? rotacionAmpliada + giro.current.x
-        : rotacionEnMano;
-
+    // Quedan inclinadas hacia el jugador en lugar de acostadas.
+    // La carta ampliada orienta su cara hacia la nueva cámara.
+    const rotacionX = arrastrando ? rotacionAmpliada : inspeccionando
+      ? rotacionAmpliada + giro.current.x
+      : rotacionEnMano;
     const rotacionY = inspeccionando ? giro.current.y : 0;
-
-    const rotacionZ =
-      inspeccionando || arrastrando ? 0 : inclinacion;
+    const rotacionZ = inspeccionando || arrastrando ? 0 : inclinacion;
 
     objeto.position.x = MathUtils.damp(
-      objeto.position.x,
-      destinoX,
-      10,
-      delta
+      objeto.position.x, destinoX, 10, delta
     );
-
     objeto.position.y = MathUtils.damp(
-      objeto.position.y,
-      destinoY,
-      10,
-      delta
+      objeto.position.y, destinoY, 10, delta
     );
-
     objeto.position.z = MathUtils.damp(
-      objeto.position.z,
-      destinoZ,
-      10,
-      delta
+      objeto.position.z, destinoZ, 10, delta
     );
 
     objeto.rotation.x = MathUtils.damp(
-      objeto.rotation.x,
-      rotacionX,
-      10,
-      delta
+      objeto.rotation.x, rotacionX, 10, delta
     );
-
     objeto.rotation.y = MathUtils.damp(
-      objeto.rotation.y,
-      rotacionY,
-      10,
-      delta
+      objeto.rotation.y, rotacionY, 10, delta
     );
-
     objeto.rotation.z = MathUtils.damp(
-      objeto.rotation.z,
-      rotacionZ,
-      10,
-      delta
+      objeto.rotation.z, rotacionZ, 10, delta
     );
 
     objeto.scale.setScalar(
@@ -249,9 +154,10 @@ export default function Carta3D({
     );
   });
 
+  // La selección conserva el color distintivo de la carta.
   const colorBorde = carta.esDefensa
-    ? "#50e5eb"
-    : "#a9854f";
+  ? "#50e5eb"
+  : "#a9854f";
 
   return (
     <group
@@ -261,110 +167,68 @@ export default function Carta3D({
       rotation={rotacionInicial}
       onClick={(evento) => {
         evento.stopPropagation();
-
-        if (
-          !seleccionada &&
-          !enMovimiento &&
-          !ignorarClick()
-        ) {
-          alSeleccionar(carta.id);
-        }
+        // Arrastrar o tocar la carta ampliada conserva la inspección.
+        if (!seleccionada && !enMovimiento && !ignorarClick()) alSeleccionar(carta.id);
       }}
       onPointerDown={(evento) => {
-        if (inspeccionando) {
-          iniciarGiro(evento);
-        } else {
-          iniciarArrastre(evento);
-        }
+        if (inspeccionando) iniciarGiro(evento);
+        else iniciarArrastre(evento);
       }}
       onPointerOver={(evento) => {
         evento.stopPropagation();
-
-        if (!enMovimiento) {
-          setSobreCarta(true);
-        }
+        if (!enMovimiento) setSobreCarta(true);
       }}
       onPointerOut={() => setSobreCarta(false)}
     >
-      {puedeUsarse &&
-        !seleccionada &&
-        !enMovimiento &&
-        !arrastrando && <BrilloCarta />}
+      {/* Solo sugiere jugar cartas que realmente están habilitadas. */}
+      {puedeUsarse && !seleccionada && !enMovimiento && !arrastrando && <BrilloCarta />}
 
       <CuerpoCarta
         colorMarco={colorBorde}
-        intensidadBrillo={
-          seleccionada ? 0.45 : carta.esDefensa ? 0.2 : 0
-        }
+        intensidadBrillo={seleccionada ? 0.45 : carta.esDefensa ? 0.2 : 0}
       />
 
+      {/* El reverso usa el mismo diseño que el mazo y los robos ocultos. */}
+      <DorsoCarta />
+
+      {/* El texto forma parte de la superficie 3D.
+          Otra carta situada delante lo oculta correctamente. */}
+      {/* Cara frontal, ligeramente por encima del cuerpo de la carta. */}
       <mesh position={[0, 0, 0.012]}>
         <planeGeometry args={[1.23, 1.81]} />
-        <meshStandardMaterial
-          map={textura}
-          roughness={0.9}
-        />
+        <meshStandardMaterial map={textura} roughness={0.9} />
       </mesh>
 
+      {/* Controles anclados a puntos de la carta, con tamaño legible en pantalla. */}
       {inspeccionando && !girando && (
         <>
-          <Html
-            position={[0.68, 0.98, 0.08]}
-            center
-            zIndexRange={[30, 21]}
-            style={{ pointerEvents: "none" }}
-          >
-            <button
-              className="cerrar-carta"
-              type="button"
+          <Html position={[0.68, 0.98, 0.08]} center
+            zIndexRange={[30, 21]} style={{ pointerEvents: "none" }}>
+            <button className="cerrar-carta" type="button"
               aria-label={`Cerrar vista de ${carta.nombre}`}
-              onPointerDown={(evento) =>
-                evento.stopPropagation()
-              }
+              onPointerDown={(evento) => evento.stopPropagation()}
               onClick={(evento) => {
                 evento.stopPropagation();
                 alSeleccionar(null);
-              }}
-            >
+              }}>
               ×
             </button>
           </Html>
-
           {puedeUsarse && (
-            <Html
-              position={[0, -0.98, 0.08]}
-              center
-              zIndexRange={[30, 21]}
-              style={{ pointerEvents: "none" }}
-            >
-              <button
-                className="usar-carta"
-                type="button"
-                onPointerDown={(evento) =>
-                  evento.stopPropagation()
-                }
+            <Html position={[0, -0.98, 0.08]} center
+              zIndexRange={[30, 21]} style={{ pointerEvents: "none" }}>
+              <button className="usar-carta" type="button"
+                onPointerDown={(evento) => evento.stopPropagation()}
                 onClick={(evento) => {
                   evento.stopPropagation();
-
                   const objeto = grupo.current;
-
-                  if (!objeto) {
-                    return;
-                  }
-
+                  if (!objeto) return;
                   alUsar(carta, {
-                    posicion: objeto
-                      .getWorldPosition(new Vector3())
-                      .toArray(),
-                    rotacion: objeto
-                      .getWorldQuaternion(new Quaternion())
-                      .toArray(),
-                    escala: objeto.getWorldScale(
-                      new Vector3()
-                    ).x,
+                    posicion: objeto.getWorldPosition(new Vector3()).toArray(),
+                    rotacion: objeto.getWorldQuaternion(new Quaternion()).toArray(),
+                    escala: objeto.getWorldScale(new Vector3()).x,
                   });
-                }}
-              >
+                }}>
                 {textoAccion}
               </button>
             </Html>

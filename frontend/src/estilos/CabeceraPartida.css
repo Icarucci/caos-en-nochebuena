@@ -1,0 +1,53 @@
+/* La marca y el reloj ocupan únicamente la columna izquierda existente. */
+.zona-superior .marca-juego {
+  align-self: stretch;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 58px 20px;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+}
+.zona-superior .marca-juego .logo-partida {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  margin: 0;
+}
+.logo-partida img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.menu-pruebas { position: relative; justify-self: stretch; width: auto; max-width: 100%; }
+.menu-pruebas > summary { display: flex; align-items: center; justify-content: center; gap: 5px; height: 20px; padding: 1px 12px; list-style: none; border: 1px solid #9b8152; border-radius: 14px; color: #dbcda5; background: #152b26; font: 11px/1.2 Arial, sans-serif; cursor: pointer; }
+.menu-pruebas > summary::-webkit-details-marker { display: none; }
+.menu-pruebas > summary svg { width: 13px; height: 13px; fill: #152b26; stroke: #dbcda5; stroke-width: 1.3; }
+.menu-pruebas > summary:focus-visible { outline: 2px solid #ffe6a3; outline-offset: 3px; }
+.menu-pruebas[open] > summary { border-color: #f0cd7d; color: #fff1c8; }
+.menu-pruebas-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 90;
+  width: 300px;
+  max-height: calc(100cqh - var(--alto-superior, 200px) - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #a08a55 #132b22;
+  padding: 0 12px 12px;
+  border: 1px solid #bda065;
+  border-radius: 12px;
+  color: #f4e2b9;
+  background: #132b22;
+  box-shadow: 0 6px 20px #0009;
+}
+.menu-pruebas-panel > header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 0; background: #132b22; }
+.menu-pruebas-panel h2 { margin: 0; font: bold 17px Georgia, serif; }
+.menu-pruebas-panel > header > button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid #bda065; border-radius: 50%; color: #ffe8b8; background: #66292b; font: 24px/1 Arial, sans-serif; cursor: pointer; }
+.menu-pruebas-contenido { display: grid; gap: 9px; }
+.menu-pruebas-contenido .insignia { width: 100%; padding: 6px 8px; font-size: 12px; }
+.menu-pruebas-contenido label { display: grid; gap: 5px; font: 13px/1.3 Arial, sans-serif; }
+.menu-pruebas-contenido label:has(input) { display: flex; align-items: center; }
+.menu-pruebas-contenido select { width: 100%; padding: 5px; border: 1px solid #bd9b5c; border-radius: 5px; color: #fff0ce; background: #233b2f; font: 13px Arial, sans-serif; }
+.menu-pruebas-panel .pruebas-ataque { display: block; }
+.menu-pruebas-panel .pruebas-ataque > div { position: static; display: grid; gap: 9px; width: auto; padding: 10px 0 0; border: 0; background: transparent; box-shadow: none; }

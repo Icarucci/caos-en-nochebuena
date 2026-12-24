@@ -1,0 +1,30 @@
+Robo del mazo hacia otros jugadores — Caos en Nochebuena
+
+INSTALACIÓN
+Requiere la versión de mazo y descarte 3D que ya instalaste.
+Copiar el contenido de frontend del ZIP dentro de tu carpeta frontend.
+Reemplazar App.jsx y EscenaJuego.jsx; agregar CartaOcultaEnVuelo.jsx.
+
+CÓMO PROBAR
+1. Abrir Prueba de ataque.
+2. En Robo del mazo (otro jugador), elegir quién roba.
+3. La carta viaja boca abajo desde el mazo hasta el panel elegido.
+4. Al llegar aumenta solamente el contador del destinatario.
+5. Para probarlo después de una mezcla, pulsar Preparar mezcla y elegir un destinatario.
+
+COMPORTAMIENTO
+Usa el mismo mazo finito que el robo propio.
+La animación pública no recibe nombre, categoría, símbolo ni descripción de la carta.
+Ambas caras del objeto muestran el mismo dorso. El objeto no es inspeccionable.
+El evento de movimiento contiene únicamente identificadores, tipo de movimiento y zonas.
+El contenido y la validación de cartas reales corresponderán al servidor al conectar el backend.
+Si el mazo se agota, se conserva el destinatario durante la mezcla y se reanuda su robo.
+La carta superior del descarte queda fuera de la mezcla.
+No hay robo si el mazo está vacío y no hay cartas reciclables.
+Reiniciar cancela el movimiento y restaura los contadores.
+
+VALIDACIÓN
+npm run lint
+npm run build
+node --test src/pruebas/mazosDePrueba.test.js
+Comprobado con los siete destinatarios, agotamiento del mazo, mezcla, reinicio durante el vuelo, robo propio y vista móvil.

@@ -17,6 +17,12 @@ import SeleccionObjetivo from "./componentes/SeleccionObjetivo";
 import BolaDeNieveEnVuelo from "./componentes/BolaDeNieveEnVuelo";
 import TiradaDado from "./componentes/TiradaDado";
 import InspeccionJugador from "./componentes/InspeccionJugador";
+import RelojTurnoDePrueba from "./pruebas/RelojTurnoDePrueba";
+import MenuPruebas from "./pruebas/MenuPruebas";
+
+import { crearMazoDePrueba, mezclarCartas, separarDescarteParaMezclar } from "./pruebas/mazosDePrueba";
+
+import { ROLES_PROPIOS_DE_PRUEBA } from "./pruebas/rolesDePrueba";
 
 import { validarAtaqueDePrueba } from "./pruebas/validarAtaqueDePrueba";
 import {
@@ -27,9 +33,9 @@ import {
   HABILIDADES_PUBLICAS_DE_PRUEBA,
   obtenerEquipoPublico,
 } from "./pruebas/datosInspeccionDePrueba";
-import { ROLES_PROPIOS_DE_PRUEBA } from "./pruebas/rolesDePrueba";
-import "./estilos/App.css";
 
+import "./estilos/App.css";
+import "./estilos/CabeceraPartida.css";
 
 const ALTO_CABECERA = 200;
 
@@ -109,6 +115,8 @@ const MANO_INICIAL = [
   EQUIPO_DE_PRUEBA,
   SEGUNDO_EQUIPO_DE_PRUEBA,
 ];
+
+const MAZO_INICIAL = crearMazoDePrueba(CARTAS_DE_PRUEBA);
 
 const DESCARTE_INICIAL = [
   { ...CARTAS_DE_PRUEBA[0], id: "descarte-inicial" },
@@ -222,6 +230,9 @@ const MENSAJES_INICIALES = [
 
 export default function App() {
   const [cartaSeleccionada, setCartaSeleccionada] = useState(null);
+  // Estos controles se quitarán al recibir los turnos reales del servidor.
+  const [revisionReloj, setRevisionReloj] = useState(0);
+  const [duracionRelojPrueba, setDuracionRelojPrueba] = useState(120);
 
   // Guardamos únicamente el ID, para consultar siempre los datos actuales.
   const [jugadorInspeccionado, setJugadorInspeccionado] =
@@ -251,7 +262,7 @@ export default function App() {
 
   const [efectosDefensa, setEfectosDefensa] = useState({});
 
-  // Selector temporal para consultar los seis roles.
+  // Selector exclusivo de la demostración para inspeccionar los seis roles.
   const [rolDePrueba, setRolDePrueba] = useState("Rodolfo");
 
   const [habilidadId, setHabilidadId] = useState("ZAFARONI");
@@ -269,6 +280,10 @@ export default function App() {
   const [equipo, setEquipo] = useState(null);
   const [arrastreEquipo, setArrastreEquipo] = useState(null);
   const [descarte, setDescarte] = useState(DESCARTE_INICIAL);
+  const [mazo, setMazo] = useState(MAZO_INICIAL);
+  const mazoActual = useRef(MAZO_INICIAL);
+  const [reciclajeMazo, setReciclajeMazo] = useState(null);
+  const reciclajeActual = useRef(null);
   const [movimientosCartas, setMovimientosCartas] = useState({});
   const [cartasEnTransito, setCartasEnTransito] = useState({});
 
@@ -288,13 +303,20 @@ export default function App() {
   );
 
   const interaccionBloqueada = Boolean(
-    seleccionObjetivo
+    reciclajeMazo
+    || seleccionObjetivo
     || confirmandoObjetivo
     || ataqueSaliente
     || animacionAtaque
     || tiradaDado
     || seleccionHabilidad
+    || Object.values(movimientosCartas).some((movimiento) => movimiento.tipo === "ROBO_OCULTO")
   );
+
+  // El nombre del reloj y la ficha resaltada usan la misma referencia.
+  const jugadorActivo = vidas <= 0 || (ataquePendiente && !bolaUsadaEsteTurno)
+    ? "julieta" : "ignacio";
+  const jugadorDeTurno = JUGADORES_DE_PRUEBA.find((jugador) => jugador.id === jugadorActivo);
 
   // La ficha de inspección recibe estos mismos datos actualizados.
   const jugadores = JUGADORES_DE_PRUEBA.map((jugador) =>
@@ -307,7 +329,6 @@ export default function App() {
           vidas,
           cartas: cartas.length,
           equipo: equipo?.nombre ?? null,
-          // Papá Noel es público; los demás se revelan al ser eliminados.
           rolPublico:
             vidas <= 0 || rolDePrueba === "Papá Noel"
               ? rolDePrueba
@@ -713,7 +734,8 @@ export default function App() {
 
   function manejarSeleccionCarta(id) {
     if (
-      confirmandoObjetivo
+      reciclajeMazo
+      || confirmandoObjetivo
       || ataqueSaliente
       || animacionAtaque
       || tiradaDado
@@ -1036,6 +1058,7 @@ export default function App() {
     }
 
     setBolaUsadaEsteTurno(false);
+    setRevisionReloj((actual) => actual + 1);
     setErrorAccion("");
     setHabilidadUsadaEsteTurno(false);
 
@@ -1279,17 +1302,83 @@ export default function App() {
     setCartaSeleccionada(null);
   }
 
-  function probarRobo() {
-    if (interaccionBloqueada || vidas <= 0) return;
+  function entregarRoboDelMazo(nueva, jugadorDestinoId) {
+    if (jugadorDestinoId === "ignacio") {
+      recibirCartaDePrueba(nueva, "MAZO");
+      return;
+    }
 
-    const plantilla = CARTAS_DE_PRUEBA[
-      Math.floor(Math.random() * CARTAS_DE_PRUEBA.length)
-    ];
+    // El actor público recibe IDs y zonas, sin nombre, categoría ni descripción.
+    const movimiento = {
+      id: crypto.randomUUID(),
+      cartaId: nueva.id,
+      tipo: "ROBO_OCULTO",
+      usarZonaOrigen: true,
+      origen: { zona: "MAZO", jugadorId: null },
+      destino: { zona: "MANO", jugadorId: jugadorDestinoId },
+    };
+    setMovimientosCartas((actuales) => ({ ...actuales, [nueva.id]: movimiento }));
+    setCartaSeleccionada(null);
+    setJugadorInspeccionado(null);
+  }
 
-    recibirCartaDePrueba(
-      { ...plantilla, id: crypto.randomUUID() },
-      "MAZO"
-    );
+  function probarRobo(jugadorDestinoId = "ignacio") {
+    const receptor = jugadores.find((jugador) => jugador.id === jugadorDestinoId);
+    if (interaccionBloqueada || !receptor || receptor.vidas <= 0 || reciclajeActual.current
+      || Object.keys(movimientosCartas).length > 0) return;
+
+    const nueva = mazoActual.current.at(-1);
+    if (nueva) {
+      // La misma carta sale del mazo; no creamos otro ejemplar.
+      mazoActual.current = mazoActual.current.slice(0, -1);
+      setMazo(mazoActual.current);
+      setResultado("");
+      entregarRoboDelMazo(nueva, jugadorDestinoId);
+      return;
+    }
+
+    const { conservada, reciclables } = separarDescarteParaMezclar(descarte);
+    if (reciclables.length === 0) {
+      setResultado("No hay cartas para robar. La carta superior debe permanecer en el descarte.");
+      return;
+    }
+
+    // Conservamos el destinatario durante toda la mezcla.
+    const evento = { id: crypto.randomUUID(), cartas: reciclables, jugadorDestinoId };
+    reciclajeActual.current = evento.id;
+    setReciclajeMazo(evento);
+    setDescarte([conservada]);
+    setCartaSeleccionada(null);
+    setJugadorInspeccionado(null);
+    agregarMensaje("Se mezcla el descarte para formar el nuevo mazo. La carta superior permanece en su lugar.");
+  }
+
+  function finalizarReciclajeMazo(id) {
+    // Ignoramos callbacks repetidos o pertenecientes a una vista reiniciada.
+    if (reciclajeActual.current !== id || reciclajeMazo?.id !== id) return;
+    const nuevas = mezclarCartas(reciclajeMazo.cartas);
+    const robada = nuevas.at(-1);
+    mazoActual.current = nuevas.slice(0, -1);
+    setMazo(mazoActual.current);
+    reciclajeActual.current = null;
+    setReciclajeMazo(null);
+    setResultado("Mazo mezclado. Se reanuda el robo pendiente.");
+    agregarMensaje("El nuevo mazo está listo. Se reanuda el robo pendiente.");
+    if (robada) entregarRoboDelMazo(robada, reciclajeMazo.jugadorDestinoId ?? "ignacio");
+  }
+
+  function prepararMezclaDePrueba() {
+    if (interaccionBloqueada || reciclajeActual.current || vidas <= 0
+      || Object.keys(movimientosCartas).length > 0 || mazoActual.current.length === 0) return;
+    // Solo para probar: trasladamos las cartas restantes bajo la superior.
+    const restantes = mazoActual.current;
+    mazoActual.current = [];
+    setMazo([]);
+    setDescarte((actuales) => actuales.length > 0
+      ? [...actuales.slice(0, -1), ...restantes, actuales.at(-1)]
+      : [...restantes]);
+    setCartaSeleccionada(null);
+    setResultado("Prueba preparada: tocá Probar robo para ver la mezcla y el robo pendiente.");
   }
 
   function probarEntregaJugador(jugadorId) {
@@ -1399,6 +1488,19 @@ export default function App() {
       return;
     }
 
+    if (movimiento.tipo === "ROBO_OCULTO") {
+      const receptor = movimiento.destino.jugadorId;
+      // El contador aumenta únicamente cuando la carta llega al panel.
+      setCartasOtros((actuales) => ({
+        ...actuales,
+        [receptor]: actuales[receptor] + 1,
+      }));
+      const jugador = jugadores.find((actual) => actual.id === receptor);
+      agregarMensaje(
+        (jugador?.nombre ?? "Otro jugador") + " roba una carta del mazo."
+      );
+    }
+
     const cartaEnVuelo =
       cartasEnTransito[movimiento.cartaId];
 
@@ -1469,6 +1571,12 @@ export default function App() {
   }
 
   function reiniciarVista() {
+    setDuracionRelojPrueba(120);
+    setRevisionReloj((actual) => actual + 1);
+    reciclajeActual.current = null;
+    setReciclajeMazo(null);
+    mazoActual.current = MAZO_INICIAL;
+    setMazo(MAZO_INICIAL);
     setRolDePrueba("Rodolfo");
     setJugadorInspeccionado(null);
 
@@ -1542,6 +1650,10 @@ export default function App() {
             cartas={cartas}
             cartaSeleccionada={cartaSeleccionada}
             cartasUtilizables={cartasUtilizables}
+            cantidadMazo={mazo.length}
+            descarte={descarte}
+            reciclajeMazo={reciclajeMazo}
+            alFinalizarReciclaje={finalizarReciclajeMazo}
             ultimaDescartada={ultimaDescartada}
             movimientosCartas={movimientosCartas}
             alFinalizarMovimiento={finalizarMovimiento}
@@ -1554,11 +1666,34 @@ export default function App() {
 
         <header className="zona-superior">
           <div className="marca-juego">
-            <p className="subtitulo">UNA NOCHE DE CAOS</p>
-
-            <h1>
-              <span>Caos en</span> Nochebuena
+            <h1 className="logo-partida">
+              <img src="/images/marca/logo-caos.webp" alt="Caos en Nochebuena" draggable={false} />
             </h1>
+
+            <RelojTurnoDePrueba
+              key={jugadorActivo + "-" + revisionReloj + "-" + duracionRelojPrueba}
+              jugador={jugadorDeTurno?.nombre ?? "Sin asignar"}
+              duracion={duracionRelojPrueba}
+              alVencer={() => agregarMensaje(
+                "Se agotó el tiempo del turno de prueba de " + jugadorDeTurno.nombre + "."
+              )}
+            />
+
+            <MenuPruebas>
+              <label>
+                Duración del reloj (prueba)
+                <select aria-label="Duración del reloj de prueba" value={duracionRelojPrueba}
+                  onChange={(evento) => setDuracionRelojPrueba(Number(evento.target.value))}>
+                  <option value={120}>2 minutos</option>
+                  <option value={30}>30 segundos · aviso</option>
+                  <option value={10}>10 segundos · urgente</option>
+                  <option value={3}>3 segundos · vencimiento</option>
+                </select>
+              </label>
+              <button className="insignia" type="button"
+                onClick={() => setRevisionReloj((actual) => actual + 1)}>
+                Reiniciar reloj
+              </button>
 
             <button
               className="insignia"
@@ -1572,7 +1707,8 @@ export default function App() {
             <button
               className="insignia"
               type="button"
-              onClick={probarRobo}
+              onClick={() => probarRobo()}
+              disabled={interaccionBloqueada || vidas <= 0 || Object.keys(movimientosCartas).length > 0}
             >
               Probar robo
             </button>
@@ -1581,7 +1717,7 @@ export default function App() {
               className="insignia"
               type="button"
               onClick={probarDescarte}
-              disabled={!ultimaDescartada}
+              disabled={!ultimaDescartada || interaccionBloqueada || vidas <= 0}
             >
               Probar descarte
             </button>
@@ -1715,6 +1851,27 @@ export default function App() {
                   Nuevo turno de prueba
                 </button>
 
+                <label>
+                  Robo del mazo (otro jugador)
+                  <select aria-label="Probar robo del mazo de otro jugador" value=""
+                    disabled={interaccionBloqueada || Object.keys(movimientosCartas).length > 0}
+                    onChange={(evento) => probarRobo(evento.target.value)}>
+                    <option value="">Elegí quién roba…</option>
+                    {jugadores.filter((jugador) => jugador.id !== "ignacio" && jugador.vidas > 0)
+                      .map((jugador) => (
+                        <option key={jugador.id} value={jugador.id}>{jugador.nombre}</option>
+                      ))}
+                  </select>
+                </label>
+
+                <span className="insignia" role="status" aria-live="polite">
+                  {reciclajeMazo ? "Mezclando…" : "Mazo: " + mazo.length + " · Descarte: " + descarte.length}
+                </span>
+                <button className="insignia" type="button" onClick={prepararMezclaDePrueba}
+                  disabled={interaccionBloqueada || vidas <= 0 || mazo.length === 0 || Object.keys(movimientosCartas).length > 0}>
+                  Preparar mezcla
+                </button>
+
                 {/* Control temporal: el servidor asignará el rol real. */}
                 <label>
                   Rol propio (prueba)
@@ -1725,8 +1882,6 @@ export default function App() {
                     disabled={interaccionBloqueada}
                     onChange={(evento) => {
                       setRolDePrueba(evento.target.value);
-
-                      // Cerramos otras inspecciones al cambiar de rol.
                       setCartaSeleccionada(null);
                       setJugadorInspeccionado(null);
                     }}
@@ -1805,6 +1960,7 @@ export default function App() {
                 </button>
               </div>
             </details>
+            </MenuPruebas>
           </div>
 
           <div className="informacion-partida">
@@ -1826,12 +1982,7 @@ export default function App() {
                   : null
               }
               jugadores={jugadores}
-              jugadorActivo={
-                vidas <= 0
-                || (ataquePendiente && !bolaUsadaEsteTurno)
-                  ? "julieta"
-                  : "ignacio"
-              }
+              jugadorActivo={jugadorActivo}
               seleccionando={Boolean(
                 seleccionObjetivo || seleccionHabilidad
               )}

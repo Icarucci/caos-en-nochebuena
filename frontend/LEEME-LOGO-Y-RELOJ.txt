@@ -1,0 +1,41 @@
+Logo y reloj fijo del turno — Caos en Nochebuena
+
+INSTALACIÓN
+Copiar el contenido de frontend del ZIP dentro de tu carpeta frontend, aceptando reemplazar App.jsx.
+Los demás archivos son nuevos. El paquete no reemplaza App.css.
+Recargar la página con Ctrl+F5.
+
+UBICACIÓN
+Logo del juego arriba a la izquierda.
+Contador de turno debajo del logo.
+Botón Pruebas debajo del contador, que agrupa todos los controles anteriores.
+El centro sigue destinado a los eventos de la partida.
+
+RELOJ
+Cada turno de prueba comienza con dos minutos.
+El nombre del reloj coincide con la ficha resaltada. En la situación inicial de ataque es Julieta; al resolverse pasa a Ignacio, según el flujo que ya tenía la demostración.
+El tiempo se obtiene de una fecha de vencimiento absoluta para evitar acumular retrasos.
+Al quedar treinta segundos se resalta en dorado; en los últimos diez, en rojo.
+Al llegar a cero queda en 00:00 y registra una sola notificación en la actividad.
+El simulador no avanza automáticamente de jugador ni aplica sanciones: el servidor decidirá esas reglas cuando se conecte.
+El contador de respuesta a una acción sigue siendo independiente.
+
+CONTROLES
+Abrir Pruebas para acceder al robo, transferencias, mezcla, roles, habilidades y dado que ya estaban disponibles.
+Duración del reloj (prueba) permite probar dos minutos, treinta segundos, diez segundos o tres segundos.
+Reiniciar reloj reinicia solo el contador.
+Nuevo turno de prueba y Vista de prueba · reiniciar también lo reinician.
+El menú se cierra con su cruz, Escape o al tocar fuera.
+
+CONEXIÓN POSTERIOR
+RelojTurno.jsx es el componente de presentación que se conserva.
+RelojTurnoDePrueba.jsx y MenuPruebas.jsx son temporales.
+El componente definitivo recibe jugador y venceEn, una fecha absoluta en milisegundos.
+Usar la identidad del turno como clave al recibir el estado del servidor:
+<RelojTurno key={turno.id} jugador={turno.nombreJugador} venceEn={turno.vencimientoMs} />
+
+VALIDACIÓN
+npm run lint
+npm run build
+node --test src/pruebas/tiempoTurno.test.js src/pruebas/mazosDePrueba.test.js
+Nueve pruebas unitarias. Comprobación en navegador del reloj, umbrales, aviso único, persistencia al robar, cambio de jugador, menú y escala móvil.

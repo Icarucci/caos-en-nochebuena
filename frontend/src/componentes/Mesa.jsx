@@ -1,11 +1,16 @@
-import { RoundedBox } from "@react-three/drei";
-
+import PilaCartas from "./PilaCartas";
+import ReciclajeMazo from "./ReciclajeMazo";
+import { alturaPila, BASE_PILA, ESCALA_PILA } from "../graficos/pilasCartas";
 import Etiqueta3D from "./Etiqueta3D";
 import SuperficieMesa from "./SuperficieMesa";
 import Carta3D from "./Carta3D";
 
 export default function Mesa({
   desplazamientoMazos = 0,
+  cantidadMazo = 0,
+  descarte = [],
+  reciclajeMazo = null,
+  alFinalizarReciclaje,
   ultimaDescartada = null,
   cartaSeleccionada,
   alSeleccionarCarta,
@@ -13,22 +18,20 @@ export default function Mesa({
   escalaInspeccion = 1.95,
   rotacionInspeccion = -1,
 }) {
-  const posicionDescarte = [1.15, 0.08, -2.6];
-
-  // La carta está dentro del grupo del descarte.
-  // Convertimos el destino de inspección a coordenadas locales.
-  const inspeccionLocal = posicionInspeccion.map(
-    (valor, eje) =>
-      valor
-      - posicionDescarte[eje]
-      - (eje === 2 ? desplazamientoMazos : 0)
+  const posicionDescarte = [1.15, BASE_PILA, -2.6];
+  const altoMazo = alturaPila(cantidadMazo);
+  // Durante la mezcla, la carta superior conserva su altura original.
+  const altoDescarte = alturaPila(reciclajeMazo ? reciclajeMazo.cartas.length + 1 : descarte.length);
+  // Carta3D está dentro del grupo del descarte: convertimos el destino a coordenadas locales.
+  const inspeccionLocal = posicionInspeccion.map((valor, eje) =>
+    valor - posicionDescarte[eje] - (eje === 2 ? desplazamientoMazos : 0)
   );
-
   return (
     <group>
-      {/* El tablero se prolonga hacia el jugador. */}
+      {/* El tablero se prolonga hacia el jugador: el frente queda fuera del encuadre.
+          Los mazos conservan sus proporciones porque están fuera de este grupo. */}
       <group scale={[1, 1, 1.5]} position={[0, 0, 2.5]}>
-        {/* Base estructural. */}
+        {/* Base estructural debajo de la mesa. */}
         <SuperficieMesa
           ancho={16}
           fondo={10}
@@ -38,7 +41,8 @@ export default function Mesa({
           color="#70452e"
         />
 
-        {/* Franja plana de madera. */}
+        {/* Franja plana de madera alrededor del paño.
+            Su superficie termina a la misma altura que el verde. */}
         <SuperficieMesa
           ancho={15.1}
           fondo={9.1}
@@ -53,7 +57,7 @@ export default function Mesa({
           }}
         />
 
-        {/* Paño verde. */}
+        {/* Paño verde: misma altura que la franja plana de madera. */}
         <SuperficieMesa
           ancho={13.6}
           fondo={7.6}
@@ -63,7 +67,7 @@ export default function Mesa({
           color="#124b40"
         />
 
-        {/* Reborde exterior elevado. */}
+        {/* Reborde exterior elevado, por fuera de la madera plana. */}
         <SuperficieMesa
           ancho={16}
           fondo={10}
@@ -78,7 +82,7 @@ export default function Mesa({
           }}
         />
 
-        {/* Filete entre el paño y la madera. */}
+        {/* Filete fino entre el paño y la madera plana. */}
         <SuperficieMesa
           ancho={13.72}
           fondo={7.72}
@@ -92,48 +96,37 @@ export default function Mesa({
             radio: 0.9,
           }}
         />
+
       </group>
 
+      {/* Montones compactos: dejan libre la zona central para las acciones. */}
       <group position={[0, 0, desplazamientoMazos]}>
-        {/* Mazo y referencia para las animaciones de robo. */}
-        <RoundedBox
-          name="zona-mazo"
-          args={[1.35, 0.4, 1.8]}
-          radius={0.05}
-          position={[-1.15, 0.22, -2.6]}
-          castShadow
-        >
-          <meshStandardMaterial color="#802e36" />
-        </RoundedBox>
+        <group position={[-1.15, BASE_PILA, -2.6]}>
+          {/* Referencia estable: no incluye las cartas que vuelan. */}
+          <mesh name="zona-mazo" visible={false} position={[0, altoMazo / 2, 0]}>
+            <boxGeometry args={[1.35, Math.max(0.001, altoMazo), 1.96 * ESCALA_PILA]} />
+            <meshBasicMaterial />
+          </mesh>
+          <PilaCartas cantidad={cantidadMazo} />
+        </group>
 
-        {/* Zona de descarte. */}
         <group position={posicionDescarte}>
-          {/*
-            La referencia permanece aunque el descarte esté vacío.
-            Así una carta puede animarse desde aquí al retirar la última.
-          */}
-          <RoundedBox
-            name="zona-descarte"
-            args={[1.35, 0.1, 1.8]}
-            radius={0.04}
-            visible={Boolean(ultimaDescartada)}
-            castShadow
-          >
-            <meshStandardMaterial color="#e7d6b7" />
-          </RoundedBox>
+          <mesh name="zona-descarte" visible={false} position={[0, altoDescarte / 2, 0]}>
+            <boxGeometry args={[1.35, Math.max(0.001, altoDescarte), 1.96 * ESCALA_PILA]} />
+            <meshBasicMaterial />
+          </mesh>
+          <PilaCartas cantidad={descarte.length} cartas={descarte} bocaAbajo={false} ocultarSuperior />
 
-          {/* Solo mostramos e inspeccionamos la carta superior. */}
+          {/* Solo la carta superior se puede inspeccionar. */}
           {ultimaDescartada && (
             <Carta3D
               key={ultimaDescartada.id}
               carta={ultimaDescartada}
-              posicion={[0, 0.065, 0]}
+              posicion={[0, Math.max(0.01, altoDescarte - 0.007), 0]}
               inclinacion={0}
               rotacionEnMano={-Math.PI / 2}
-              escalaEnMano={1.35 / 1.36}
-              seleccionada={
-                cartaSeleccionada === ultimaDescartada.id
-              }
+              escalaEnMano={ESCALA_PILA}
+              seleccionada={cartaSeleccionada === ultimaDescartada.id}
               alSeleccionar={alSeleccionarCarta}
               puedeUsarse={false}
               posicionAmpliada={inspeccionLocal}
@@ -143,24 +136,16 @@ export default function Mesa({
           )}
         </group>
 
-        <group
-          position={[-1.15, 0.3, -0.9]}
-          scale={0.95}
-        >
-          <Etiqueta3D
-            texto="MAZO"
-            posicion={[0, 0, 0]}
-          />
+        {reciclajeMazo && (
+          <ReciclajeMazo key={reciclajeMazo.id} evento={reciclajeMazo} alFinalizar={alFinalizarReciclaje} />
+        )}
+
+        <group position={[-1.15, 0.3, -0.9]} scale={0.95}>
+          <Etiqueta3D texto={`MAZO · ${cantidadMazo}`} posicion={[0, 0, 0]} />
         </group>
 
-        <group
-          position={[1.15, 0.3, -0.9]}
-          scale={0.95}
-        >
-          <Etiqueta3D
-            texto="DESCARTE"
-            posicion={[0, 0, 0]}
-          />
+        <group position={[1.15, 0.3, -0.9]} scale={0.95}>
+          <Etiqueta3D texto={`DESCARTE · ${descarte.length}`} posicion={[0, 0, 0]} />
         </group>
       </group>
     </group>

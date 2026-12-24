@@ -23,7 +23,7 @@ export default function Etiqueta3D({ texto, posicion }) {
     contexto.font = "bold 64px Arial";
     contexto.textAlign = "center";
     contexto.textBaseline = "middle";
-    contexto.fillText(texto, 256, 83);
+    contexto.fillText(texto, 256, 83, 450);
 
     const resultado = new CanvasTexture(lienzo);
     resultado.colorSpace = SRGBColorSpace;
