@@ -16,6 +16,9 @@ public class Mazo {
 
     // El último elemento es la carta visible sobre el descarte.
     private final List<Carta> descarte = new ArrayList<>();
+    // Registro de cambios, separado de la pila: reciclarla no borra el hecho
+    // de que estas cartas se descartaron durante la acción que acaba de resolverse.
+    private final List<Carta> descartesPendientes = new ArrayList<>();
 
     public Mazo() {
         List<Carta> cartasIniciales = new ArrayList<>();
@@ -93,6 +96,7 @@ public class Mazo {
         // Partida será responsable de retirar primero la carta
         // de la mano o del equipo de su dueño.
         descarte.add(Objects.requireNonNull(carta));
+        descartesPendientes.add(carta);
     }
 
     private void reciclarDescarte() {
@@ -120,6 +124,13 @@ public class Mazo {
 
     public int getCantidadDescarte() {
         return descarte.size();
+    }
+
+    // Cada cambio se publica una sola vez, incluso si luego se recicló la pila.
+    public List<Carta> retirarDescartesPendientes() {
+        List<Carta> confirmadas = List.copyOf(descartesPendientes);
+        descartesPendientes.clear();
+        return confirmadas;
     }
 
     public Optional<Carta> getUltimaDescartada() {

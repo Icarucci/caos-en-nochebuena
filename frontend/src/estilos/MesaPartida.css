@@ -1,0 +1,31 @@
+.menu-partida-real { position: relative; font-size: 13px; }
+.menu-partida-real > div { position: absolute; top: 27px; left: 0; display: grid; gap: 12px; width: 250px; padding: 16px; border: 1px solid #c6a467; border-radius: 10px; background: #0c2b1c; z-index: 80; }
+.menu-partida-real a, .mesa-real-dialogo a { color: #ffe5a7; }
+.menu-partida-real button, .mesa-real-dialogo button, .mesa-real-conexion button { border: 1px solid #c6a467; padding: 9px 14px; border-radius: 8px; background: #6b2527; color: #fff0c5; cursor: pointer; }
+.mesa-real-dialogo button:disabled { opacity: .4; cursor: default; }
+.mesa-real-fondo { position: absolute; inset: 0; z-index: 120; display: grid; place-items: center; background: #020d0bb5; }
+.mesa-real-dialogo { width: 620px; max-height: 650px; overflow-y: auto; padding: 30px; border: 2px solid #d2b270; border-radius: 24px; background: linear-gradient(135deg, #133d27, #041a12); color: #ffedbd; }
+.mesa-real-dialogo h2 { font: bold 30px Georgia, serif; margin: 0 0 18px; }
+.mesa-real-dialogo p { font: 20px/1.5 Georgia, serif; }
+.mesa-real-dialogo > button, .mesa-real-dialogo > a { display: inline-block; margin: 16px 8px 0 0; }
+.mesa-real-lista { max-height: 320px; overflow-y: auto; display: grid; gap: 10px; }
+.mesa-real-lista label { display: flex; gap: 12px; padding: 10px; border: 1px solid #c6a46760; border-radius: 8px; }
+.mesa-real-conexion { position: absolute; bottom: 28px; left: 400px; right: 400px; z-index: 140; background: #5d1c22; border: 1px solid #d2b270; border-radius: 10px; padding: 12px; text-align: center; }
+.reloj-turno--pausado strong, .reloj-turno--pausado small { display: block; }
+
+/* Acceso directo a la salida, visible sin desplegar el menú de sala. */
+.zona-superior .marca-juego--real {
+  grid-template-rows: minmax(0, 1fr) 58px 28px;
+}
+.controles-sala-real { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+.controles-sala-real .menu-partida-real { flex: 1; min-width: 0; }
+.controles-sala-real summary { display: flex; align-items: center; justify-content: center; height: 28px; padding: 3px 7px; font-size: 11px; cursor: pointer; white-space: nowrap; }
+.abandonar-partida-real { flex: 0 1 auto; min-width: 0; padding: 3px 7px; border: 1px solid #c6a467; border-radius: 12px; background: #652528; color: #fff0c5; font: 11px/1.1 Georgia, serif; cursor: pointer; }
+.abandonar-partida-real:hover { background: #883236; }
+.abandonar-partida-real:focus-visible { outline: 2px solid #ffe8ac; outline-offset: 3px; }
+.boton-recibir:disabled { opacity: .45; cursor: default; }
+
+/* El título, el resultado y los botones comparten el mismo eje central. */
+.mesa-real-dialogo--centrada { text-align: center; }
+.mesa-real-dialogo--centrada > button,
+.mesa-real-dialogo--centrada > a { margin: 16px 4px 0; }

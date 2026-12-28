@@ -1,10 +1,13 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Quaternion, Vector3 } from "three";
+import { Matrix4, Quaternion, Vector3 } from "three";
 
 export default function ZonasJugadores({ jugadores }) {
   const { gl } = useThree();
   const necesitaMedir = useRef(true);
+  const ultimaCamara = useRef(null);
+  const ultimaProyeccion = useRef(new Matrix4());
+  const ultimoMundo = useRef(new Matrix4());
 
   const zonas = useMemo(
     () => [
@@ -59,10 +62,18 @@ export default function ZonasJugadores({ jugadores }) {
   }, [gl, zonas]);
 
   useFrame(({ camera, size, scene }) => {
-    if (!necesitaMedir.current) {
-      return;
+    // La cámara por defecto cambia al montar CamaraPerspectiva. Medir solo
+    // por ResizeObserver puede dejar anclajes calculados con la cámara anterior.
+    camera.updateMatrixWorld();
+    if (ultimaCamara.current !== camera
+        || !ultimaProyeccion.current.equals(camera.projectionMatrix)
+        || !ultimoMundo.current.equals(camera.matrixWorld)) {
+      necesitaMedir.current = true;
     }
-
+    if (!necesitaMedir.current) return;
+    ultimaCamara.current = camera;
+    ultimaProyeccion.current.copy(camera.projectionMatrix);
+    ultimoMundo.current.copy(camera.matrixWorld);
     necesitaMedir.current = false;
 
     const limites = gl.domElement.getBoundingClientRect();
@@ -104,6 +115,11 @@ export default function ZonasJugadores({ jugadores }) {
       }
 
       const rect = panel.getBoundingClientRect();
+      if (!rect.width || !rect.height) {
+        referencia.userData.zonaMovimientoLista = false;
+        necesitaMedir.current = true;
+        continue;
+      }
       const x = rect.left + rect.width / 2;
 
       const y = zona.equipo
@@ -134,6 +150,10 @@ export default function ZonasJugadores({ jugadores }) {
             1.36
           )
       );
+
+      // Una caja montada en [0,0,0] todavía no es un destino válido.
+      referencia.userData.zonaMovimientoLista = true;
+      referencia.updateWorldMatrix(true, true);
 
       if (zona.equipo) {
         const fondo = scene.getObjectByName(

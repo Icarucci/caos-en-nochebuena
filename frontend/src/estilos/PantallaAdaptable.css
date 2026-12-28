@@ -1,0 +1,47 @@
+/* Espacio real disponible en el navegador. */
+.ventana-juego {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: #080f10;
+}
+
+/* Tablero de diseño que escala completo. */
+.lienzo-adaptable {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center;
+  container-type: size;
+}
+
+/* El aviso vive fuera del lienzo escalado y mantiene un tamaño legible
+   en el teléfono. Solo se monta para teléfonos en orientación vertical. */
+.aviso-orientacion {
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  background: radial-gradient(ellipse at 50% 30%, #194b32, #041910 80%);
+  color: #ffe4a3;
+  text-align: center;
+  outline: none;
+}
+.aviso-orientacion-contenido { width: min(360px, 100%); }
+.aviso-orientacion-icono { width: 128px; height: 128px; overflow: visible; color: #e3c078; }
+.aviso-orientacion-telefono { transform-origin: 60px 60px; animation: sugerir-giro 2.8s ease-in-out infinite; }
+.aviso-orientacion h1 { margin: 18px 0 12px; font: bold 32px/1.15 Georgia, serif; }
+.aviso-orientacion p { margin: 0 0 16px; color: #fff1ce; font: 18px/1.5 Arial, sans-serif; }
+.aviso-orientacion span { color: #b8c7b3; font: 14px/1.5 Arial, sans-serif; }
+@keyframes sugerir-giro {
+  0%, 15% { transform: rotate(0deg); }
+  60%, 85% { transform: rotate(90deg); }
+  100% { transform: rotate(0deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aviso-orientacion-telefono { animation: none; transform: rotate(90deg); }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import { MathUtils, Quaternion, Vector3 } from "three";
@@ -38,6 +38,14 @@ export default function Carta3D({
   // La ubicación inicial se fija una sola vez; useFrame anima los destinos nuevos.
   const [posicionInicial] = useState(() => [...posicion]);
   const [rotacionInicial] = useState(() => [rotacionEnMano, 0, inclinacion]);
+  useLayoutEffect(() => {
+    const objeto = grupo.current;
+    if (!objeto) return;
+    // Solo el montaje aplica la pose inicial. Al pasar de la mano a equipo
+    // o a tránsito, React no debe restaurar una pose vieja sobre la animada.
+    objeto.position.fromArray(posicionInicial);
+    objeto.rotation.fromArray(rotacionInicial);
+  }, [posicionInicial, rotacionInicial]);
   const enMovimiento = Boolean(movimiento);
   const inspeccionando = seleccionada && !enMovimiento;
   const controlaMovimiento = useMovimientoCarta({
@@ -74,11 +82,9 @@ export default function Carta3D({
     const objeto = grupo.current;
 
     if (!objeto) return;
-    // Recuperamos la visibilidad al iniciar una salida del equipo.
+    // El vuelo controla también la visibilidad mientras espera un anclaje.
+    if (controlaMovimiento.current) return;
     objeto.visible = true;
-    if (controlaMovimiento.current) {
-      return;
-    }
 
     if (zonaReposo && !inspeccionando && !arrastrando) {
       // Durante la vista previa mostramos solo la carta que se está arrastrando.
@@ -163,8 +169,6 @@ export default function Carta3D({
     <group
       ref={grupo}
       name={`carta-${carta.id}`}
-      position={posicionInicial}
-      rotation={rotacionInicial}
       onClick={(evento) => {
         evento.stopPropagation();
         // Arrastrar o tocar la carta ampliada conserva la inspección.

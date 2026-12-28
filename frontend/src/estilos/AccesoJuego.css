@@ -1,0 +1,134 @@
+/* Esta pantalla usa su propio espacio de nombres y no altera el tablero 3D. */
+body:has(.acceso-juego) { margin: 0; overflow: hidden; background: #080f10; }
+.acceso-juego { min-height: 100dvh; box-sizing: border-box; padding: 28px 24px 48px; color: #f9ebc3; background: radial-gradient(ellipse at 50% 0, #23533c80, transparent 65%), #03140e; font: 16px/1.5 Arial, sans-serif; }
+.acceso-juego *, .acceso-juego *::before, .acceso-juego *::after { box-sizing: border-box; }
+.acceso-marca { text-align: center; }
+.acceso-marca img { display: block; width: min(330px, 70vw); height: 138px; object-fit: contain; margin: auto; }
+.acceso-marca p { margin: 0; color: #c5bb97; font: italic 18px Georgia, serif; }
+.acceso-estado { min-height: 32px; max-width: 1040px; margin: 10px auto; text-align: center; color: #ffe2a0; }
+.acceso-ventana { width: min(1040px, 100%); margin: auto; padding: 30px; border: 1px solid #d6b66c; border-radius: 24px; background: linear-gradient(145deg, #113725e8, #061d15f5); box-shadow: inset 0 0 0 4px #061b13, inset 0 0 0 5px #d6b66c55, 0 20px 60px #0007; }
+.acceso-juego h1, .acceso-juego h2, .acceso-juego h3 { color: #ffe5a1; font-family: Georgia, serif; }
+.acceso-juego h1 { font-size: clamp(30px, 4vw, 42px); line-height: 1.2; margin: 0 0 24px; }
+.acceso-juego h2 { font-size: 24px; margin: 0 0 12px; }
+.acceso-juego h3 { font-size: 23px; margin: 0 0 10px; }
+.acceso-antetitulo { color: #d5bd7c; text-transform: uppercase; font-size: 12px; letter-spacing: .13em; margin: 0 0 6px; }
+.acceso-juego label { display: grid; gap: 7px; color: #dfd1ae; font-size: 14px; }
+.acceso-nombre { max-width: 420px; margin-bottom: 24px; }
+.acceso-juego input, .acceso-juego select { width: 100%; min-height: 45px; border: 1px solid #9f915d; border-radius: 9px; padding: 10px 12px; background: #041b12; color: #fff1ce; font: inherit; }
+.acceso-juego button, .acceso-boton { min-height: 43px; border: 1px solid #d9b568; border-radius: 10px; padding: 10px 19px; color: #fff0c9; background: linear-gradient(#922f32, #571a21); font: bold 16px Georgia, serif; cursor: pointer; text-decoration: none; text-align: center; }
+.acceso-juego button:hover:not(:disabled), .acceso-boton:hover { filter: brightness(1.16); }
+.acceso-juego button:disabled { opacity: .5; cursor: default; }
+.acceso-juego :focus-visible { outline: 2px solid #fff0a8; outline-offset: 4px; }
+.acceso-juego h1:focus { outline: none; }
+.acceso-juego .acceso-secundario { background: #0b2a1d; font-size: 14px; }
+.acceso-columnas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+.acceso-bloque { min-width: 0; border: 1px solid #a68c505c; border-radius: 15px; padding: 22px; background: #00160f50; }
+.acceso-bloque p { color: #d4cfbc; margin: 0 0 18px; }
+.acceso-bloque > button { margin-top: 18px; width: 100%; }
+.acceso-bloque label + button { margin-top: 18px; width: 100%; }
+.acceso-publicas { margin-top: 28px; border-top: 1px solid #c9ac6550; padding-top: 22px; }
+.acceso-fila { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.acceso-fila h1, .acceso-fila h2 { margin-bottom: 0; }
+.acceso-publicas ul, .acceso-jugadores { list-style: none; padding: 0; margin: 16px 0; }
+.acceso-publicas li, .acceso-jugadores li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #c9ac6530; }
+.acceso-publicas li > div, .acceso-jugadores li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.acceso-juego small { display: block; color: #b7c2ac; font-size: 13px; }
+.acceso-demo { display: block; margin-top: 24px; color: #bcb48f; text-align: center; font-size: 13px; }
+.acceso-recuperar { display: flex; gap: 12px; flex-wrap: wrap; }
+.acceso-recuperar p { width: 100%; }
+.acceso-lobby > .acceso-fila { margin-bottom: 24px; }
+.acceso-avatar { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border: 1px solid #bfa066; border-radius: 50%; background: radial-gradient(at 30% 20%, #aa8552, #604127); font: 25px Georgia, serif; }
+.acceso-juego .acceso-expulsar { min-height: 32px; font: 12px Arial, sans-serif; padding: 5px 8px; background: transparent; }
+.acceso-chat { display: flex; flex-direction: column; }
+.acceso-mensajes { height: 290px; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #b5a06a #0b251b; scrollbar-width: thin; margin-bottom: 15px; padding: 10px; border: 1px solid #a68c5033; border-radius: 8px; }
+.acceso-mensajes p { margin: 0 0 10px; overflow-wrap: anywhere; }
+.acceso-mensajes .acceso-sistema { color: #b3c3af; font-style: italic; font-size: 14px; }
+.acceso-chat form { display: flex; gap: 8px; margin-top: auto; }
+.acceso-chat input { min-width: 0; }
+.acceso-preparacion { margin-top: 24px; padding-top: 24px; border-top: 1px solid #d4b56c60; }
+.acceso-preparacion > p { max-width: 700px; }
+.acceso-boton { display: inline-block; }
+.acceso-retrato-rol { width: 130px; max-height: 170px; object-fit: cover; border: 2px solid #d6b66c; border-radius: 65px 65px 6px 6px; }
+
+/* El mismo lienzo 1600 × 900 de la mesa: se escala completo,
+   sin apilar columnas ni convertir el móvil en una página vertical. */
+.acceso-juego {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: 130px 32px minmax(0, 1fr);
+  gap: 12px;
+  padding: 20px 40px;
+}
+.acceso-marca img { width: 260px; height: 108px; }
+.acceso-marca p { font-size: 16px; }
+.acceso-estado { width: 100%; min-height: 0; margin: 0; }
+.acceso-ventana { width: 1400px; height: 100%; min-height: 0; padding: 25px 30px; overflow: hidden; }
+.acceso-juego h1 { font-size: 40px; margin: 0; }
+.acceso-ventana:not(.acceso-lobby) {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: 20px 52px 80px minmax(0, 1fr) 24px;
+  gap: 10px 24px;
+}
+.acceso-ventana:not(.acceso-lobby) > .acceso-antetitulo { grid-column: 1 / -1; grid-row: 1; margin: 0; }
+.acceso-ventana:not(.acceso-lobby) > h1 { grid-column: 1 / -1; grid-row: 2; }
+.acceso-nombre { grid-column: 1; grid-row: 3; width: 420px; max-width: 100%; margin: 0; align-self: start; }
+.acceso-ventana:not(.acceso-lobby) > .acceso-columnas { grid-column: 1; grid-row: 4; min-height: 0; }
+.acceso-ventana:not(.acceso-lobby) > .acceso-columnas > .acceso-bloque { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+.acceso-ventana:not(.acceso-lobby) > .acceso-columnas > .acceso-bloque > button { margin-top: auto; }
+.acceso-ventana:not(.acceso-lobby) > .acceso-columnas > .acceso-bloque > label { margin-bottom: 18px; }
+.acceso-publicas { grid-column: 2; grid-row: 3 / 5; display: flex; flex-direction: column; min-height: 0; margin: 0; padding: 20px; border: 1px solid #a68c505c; border-radius: 15px; }
+.acceso-publicas ul { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.acceso-publicas h2 { font-size: 23px; }
+.acceso-publicas .acceso-fila { flex-wrap: nowrap; }
+.acceso-demo { grid-column: 1 / -1; grid-row: 5; margin: 0; }
+.acceso-recuperar { grid-column: 1 / -1; grid-row: 3 / 5; align-content: center; justify-content: center; text-align: center; }
+.acceso-lobby { display: grid; grid-template-rows: 76px minmax(0, 1fr); gap: 20px; }
+.acceso-lobby > .acceso-fila { margin: 0; }
+.acceso-lobby > .acceso-columnas { min-height: 0; }
+.acceso-lobby > .acceso-columnas > .acceso-bloque { min-height: 0; display: flex; flex-direction: column; }
+.acceso-jugadores { flex: 1; min-height: 0; overflow-y: auto; margin: 0 0 12px; overscroll-behavior: contain; scrollbar-width: thin; }
+.acceso-jugadores li { padding: 7px 0; }
+.acceso-mensajes { flex: 1; min-height: 0; height: auto; }
+/* Durante la preparación, rol y habilidad ocupan el espacio izquierdo.
+   El chat permanece a la derecha y la ventana no crece. */
+.acceso-lobby:has(> .acceso-preparacion) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.acceso-lobby:has(> .acceso-preparacion) > .acceso-fila { grid-column: 1 / -1; }
+.acceso-lobby:has(> .acceso-preparacion) > .acceso-columnas { display: contents; }
+.acceso-lobby:has(> .acceso-preparacion) > .acceso-columnas > .acceso-bloque:first-child { display: none; }
+.acceso-lobby:has(> .acceso-preparacion) .acceso-chat { grid-column: 2; grid-row: 2; }
+.acceso-preparacion { grid-column: 1; grid-row: 2; min-height: 0; overflow-y: auto; margin: 0; padding: 22px; border: 1px solid #a68c505c; border-radius: 15px; scrollbar-width: thin; overscroll-behavior: contain; }
+.acceso-preparacion .acceso-columnas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.acceso-preparacion .acceso-bloque { padding: 16px; }
+
+
+/* El marco abarca también la marca: aprovechamos todo el lienzo
+   y evitamos una franja independiente para el logo. */
+.acceso-juego { display: block; padding: 16px 24px; }
+.acceso-marco {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 104px 26px minmax(0, 1fr);
+  gap: 8px;
+  padding: 20px 28px;
+  border: 1px solid #d6b66c;
+  border-radius: 24px;
+  background: linear-gradient(145deg, #113725e8, #061d15f5);
+  box-shadow: inset 0 0 0 4px #061b13, inset 0 0 0 5px #d6b66c55, 0 12px 35px #0005;
+}
+.acceso-marca img { width: 220px; height: 88px; }
+.acceso-marca p { font-size: 14px; }
+.acceso-ventana {
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}

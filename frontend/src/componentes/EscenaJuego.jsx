@@ -7,9 +7,16 @@ import Dado3D from "./Dado3D";
 import Carta3D from "./Carta3D";
 import CartaOcultaEnVuelo from "./CartaOcultaEnVuelo";
 import ZonasJugadores from "./ZonasJugadores";
+import { separarCartasEscena } from "../utilidades/cartasEscena";
 
-function ContenidoEscena({ tiradaDado = null, alFinalizarTirada, alVolverDado, bloquearMano = false, equipo = null, cartasEquipables = [], alEquiparCarta, alCambiarArrastreEquipo, jugadores = [], altoCabecera = 200, cartas, cartaSeleccionada, alSeleccionarCarta, alUsarCarta, cartasUtilizables = [], movimientosCartas = {}, cartasEnTransito = {}, alFinalizarMovimiento, alReordenarCarta, ultimaDescartada = null, cantidadMazo = 0, descarte = [], reciclajeMazo = null, alFinalizarReciclaje }) {
+function ContenidoEscena({ tiradaDado = null, alFinalizarTirada, alVolverDado, bloquearMano = false, equipo = null, cartasEquipables = [], alEquiparCarta, alCambiarArrastreEquipo, jugadores = [], altoCabecera = 200, cartas, cartaSeleccionada, alSeleccionarCarta, alUsarCarta, cartasUtilizables = [], movimientosCartas = {}, cartasEnTransito = {}, alFinalizarMovimiento, alReordenarCarta, ultimaDescartada = null, cantidadMazo = 0, descarte = [], cantidadDescarte = descarte.length, reciclajeMazo = null, alFinalizarReciclaje }) {
   const { size } = useThree();
+  // También protegemos la escena compartida por la partida y el prototipo:
+  // ninguna carta en vuelo puede conservar una segunda copia en la mano.
+  const representacion = separarCartasEscena(cartas, equipo, cartasEnTransito);
+  const manoVisible = representacion.mano;
+  const equipoVisible = representacion.equipo;
+  const cantidadEnMano = manoVisible.length;
 
   const encuadre = useMemo(() => {
     const altoMesa = Math.max(1, size.height - altoCabecera);
@@ -56,19 +63,19 @@ function ContenidoEscena({ tiradaDado = null, alFinalizarTirada, alVolverDado, b
       haciaCamara: direccion.clone().negate(),
       escalaMano,
       separacion: Math.min(1.36 * escalaMano * 0.78,
-        Math.max(0, (altura * aspecto * 0.49 - 1.56 * escalaMano) / Math.max(1, cartas.length - 1))),
+        Math.max(0, (altura * aspecto * 0.49 - 1.56 * escalaMano) / Math.max(1, cantidadEnMano - 1))),
       inspeccion: referencia.position.clone().addScaledVector(direccion, 4).toArray(),
       escalaInspeccion: alturaInspeccion * 0.78 / 1.96,
     };
-  }, [size.width, size.height, cartas.length, altoCabecera]);
+  }, [size.width, size.height, cantidadEnMano, altoCabecera]);
 
 
-  const distribucion = cartas.map((carta, indice) => {
-        const desplazamiento = indice - (cartas.length - 1) / 2;
+  const distribucion = manoVisible.map((carta, indice) => {
+        const desplazamiento = indice - (cantidadEnMano - 1) / 2;
         // Limitamos la profundidad total para que una mano grande no se acerque a la cámara.
         const pasoProfundidad = Math.min(
           encuadre.escalaMano * 0.12,
-          0.6 / Math.max(1, cartas.length - 1)
+          0.6 / Math.max(1, cantidadEnMano - 1)
         );
         const profundidad = desplazamiento * pasoProfundidad;
         const factorPerspectiva = (6 - profundidad) / 6;
@@ -83,9 +90,9 @@ function ContenidoEscena({ tiradaDado = null, alFinalizarTirada, alVolverDado, b
   // Una sola lista con claves estables: salir de la mano no recrea la carta en vuelo.
   const cartasVisibles = [
     ...distribucion.map((elemento, indiceMano) => ({ ...elemento, indiceMano })),
-    ...(equipo ? [{ carta: equipo, posicion: [0, 0, 0], escala: 1,
+    ...(equipoVisible ? [{ carta: equipoVisible, posicion: [0, 0, 0], escala: 1,
       inclinacion: 0, indiceMano: -1, zonaReposo: "zona-equipo-ignacio" }] : []),
-    ...Object.values(cartasEnTransito).map((carta) => ({
+    ...representacion.transito.map((carta) => ({
       carta, posicion: [0, 0, 0], escala: 1, inclinacion: 0, indiceMano: -1,
     })),
   ];
@@ -107,7 +114,7 @@ function ContenidoEscena({ tiradaDado = null, alFinalizarTirada, alVolverDado, b
       <Mesa
         desplazamientoMazos={MathUtils.clamp((size.width / Math.max(1, size.height - altoCabecera) - 2.4) * 4, 0, 2.5)}
         cantidadMazo={cantidadMazo}
-        descarte={descarte}
+        descarte={descarte} cantidadDescarte={cantidadDescarte}
         reciclajeMazo={reciclajeMazo}
         alFinalizarReciclaje={alFinalizarReciclaje}
         ultimaDescartada={ultimaDescartada}
@@ -139,7 +146,7 @@ function ContenidoEscena({ tiradaDado = null, alFinalizarTirada, alVolverDado, b
           puedeEquiparse={cartasEquipables.includes(carta.id)}
           alEquipar={alEquiparCarta}
           alCambiarArrastreEquipo={alCambiarArrastreEquipo}
-          textoAccion={carta.id === equipo?.id ? "DESEQUIPAR" : carta.categoria === "EQUIPO" ? "EQUIPAR" : "USAR"}
+          textoAccion={carta.id === equipoVisible?.id ? "DESEQUIPAR" : carta.categoria === "EQUIPO" ? "EQUIPAR" : "USAR"}
           movimiento={movimientosCartas[carta.id]}
           alFinalizarMovimiento={alFinalizarMovimiento}
           inclinacion={inclinacion}

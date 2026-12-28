@@ -124,6 +124,14 @@ public class Partida {
 
     // Cada partida tiene su propio mazo y descarte.
     private final Mazo mazo = new Mazo();
+    // La procedencia se registra al entregar la carta, no se deduce comparando manos.
+    public record RoboMazoConfirmado(String jugador, Carta carta) {}
+    private final List<RoboMazoConfirmado> robosMazoPendientes = new ArrayList<>();
+
+    // Traslados de ejemplares reales: no son robos del mazo ni descartes.
+    public record TransferenciaConfirmada(String origen, String zonaOrigen, String destino, Carta carta) {}
+    private final List<TransferenciaConfirmada> transferenciasPendientes = new ArrayList<>();
+
 
     // Conserva el equipo activo de cada jugador, separado de su mano.
     private final Equipamiento equipamiento = new Equipamiento();
@@ -274,6 +282,7 @@ public class Partida {
 
             // Transferimos el mismo ejemplar, conservando su identificador.
             manoDestino.add(carta);
+            registrarTransferencia(objetivo, "MANO", jugador, carta);
             return true;
         }
 
@@ -480,6 +489,7 @@ public class Partida {
                     // Puede devolver menos cartas si no quedan suficientes.
                     List<Carta> robadas = mazo.robar(cantidad);
                     mano.addAll(robadas);
+                    for (Carta carta : robadas) robosMazoPendientes.add(new RoboMazoConfirmado(jugador, carta));
 
                     // La cantidad es pública; los tipos y los identificadores
                     // de las cartas robadas siguen siendo privados.
@@ -871,6 +881,8 @@ public class Partida {
             return;
         }
 
+        boolean estabaEnJuego = fase == Fase.EN_JUEGO;
+
         // Guardamos estas condiciones antes de modificar los participantes.
         boolean abandonoElJugadorDeTurno =
                 fase == Fase.EN_JUEGO
@@ -883,6 +895,13 @@ public class Partida {
                     || abandonoElJugadorDeTurno);
 
         jugadoresQueAbandonaron.add(identificador);
+
+        // El abandono durante el juego también revela el rol. No publicamos
+        // roles de quienes salen durante la preparación.
+        if (estabaEnJuego && !jugadoresEliminados.contains(identificador)) {
+            registrarEvento(identificador,
+                    "abandona la partida. Su rol era " + roles.get(identificador).getNombre() + ".", null);
+        }
 
         // Abandonar cancela la elección del jugador.
         // Una desconexión temporal no ejecuta este método.
@@ -1222,8 +1241,9 @@ public class Partida {
             habilidad.aplicar(contextoHabilidades, identificador);
         } else {
             // Sin una habilidad de reemplazo, conservamos el robo normal.
-            manosPorJugador.get(identificador)
-                    .addAll(mazo.robar(2));
+            List<Carta> robadas = mazo.robar(2);
+            manosPorJugador.get(identificador).addAll(robadas);
+            for (Carta carta : robadas) robosMazoPendientes.add(new RoboMazoConfirmado(identificador, carta));
         }
 
         // Los equipos actúan después del robo inicial.
@@ -1395,6 +1415,7 @@ public class Partida {
         // y no se ejecuta su efecto de curación.
         manoObjetivo.remove(robada);
         manoDestino.add(robada);
+        registrarTransferencia(objetivo, "MANO", jugador, robada);
 
         // Publicamos la acción, pero no revelamos qué carta privada se robó.
         registrarEvento(
@@ -1466,6 +1487,8 @@ public class Partida {
         // No creamos cartas nuevas ni cambiamos sus identificadores.
         manosPorJugador.put(jugador, manoObjetivo);
         manosPorJugador.put(objetivo, manoJugador);
+        for (Carta carta : manoJugador) registrarTransferencia(jugador, "MANO", objetivo, carta);
+        for (Carta carta : manoObjetivo) registrarTransferencia(objetivo, "MANO", jugador, carta);
 
         // Los equipos, vidas, roles y habilidades permanecen intactos.
         // Tampoco cambiamos los permisos de ataque del turno.
@@ -1503,6 +1526,7 @@ public class Partida {
         // Conservamos el mismo ejemplar y su identificador.
         // El equipo que ya tenga el ladrón permanece colocado.
         manoDestino.add(equipoRobado);
+        registrarTransferencia(objetivo, "EQUIPO", jugador, equipoRobado);
 
         registrarEvento(
                 jugador,
@@ -3244,10 +3268,31 @@ public class Partida {
     private void repartirManosIniciales() {
         // El orden ya contiene únicamente a quienes siguen participando.
         for (String identificador : ordenDeTurnos) {
-            manosPorJugador.put(
-                    identificador,
-                    new ArrayList<>(mazo.robar(4)));
+            List<Carta> iniciales = mazo.robar(4);
+            manosPorJugador.put(identificador, new ArrayList<>(iniciales));
+            // El reparto también sale del mazo. No aparece una mano estática
+            // en el centro antes de los robos del primer turno.
+            for (Carta carta : iniciales) {
+                robosMazoPendientes.add(new RoboMazoConfirmado(identificador, carta));
+            }
         }
+    }
+
+    private void registrarTransferencia(String origen, String zona, String destino, Carta carta) {
+        transferenciasPendientes.add(new TransferenciaConfirmada(origen, zona, destino, carta));
+    }
+
+    public synchronized List<TransferenciaConfirmada> retirarTransferenciasPendientes() {
+        var confirmadas = List.copyOf(transferenciasPendientes);
+        transferenciasPendientes.clear();
+        return confirmadas;
+    }
+
+    // Reparto y robos comparten el mismo registro privado de llegadas del mazo.
+    public synchronized List<RoboMazoConfirmado> retirarRobosMazoPendientes() {
+        List<RoboMazoConfirmado> confirmados = List.copyOf(robosMazoPendientes);
+        robosMazoPendientes.clear();
+        return confirmados;
     }
 
     public synchronized List<Carta> getManoDe(String identificador) {
@@ -3264,6 +3309,16 @@ public class Partida {
 
     public synchronized int getCantidadCartasEnMazo() {
         return mazo.getCantidadCartas();
+    }
+
+    // Cambios ya confirmados por el modelo, independientes de la mezcla posterior.
+    public synchronized List<Carta> retirarDescartesPendientes() {
+        return mazo.retirarDescartesPendientes();
+    }
+
+    // La carta superior es pública. Las demás cartas del mazo siguen ocultas.
+    public synchronized java.util.Optional<Carta> getUltimaDescartada() {
+        return mazo.getUltimaDescartada();
     }
 
     public synchronized int getCantidadCartasEnDescarte() {
@@ -3392,6 +3447,13 @@ public class Partida {
 
         // La victoria se comprueba ahora, aunque el mensaje se muestre después.
         evaluarResultado();
+    }
+
+    // Estado público para conservar la ficha de quienes ya no juegan.
+    // Una desconexión temporal no es ni eliminación ni abandono.
+    public synchronized boolean estaFueraDeLaPartida(String identificador) {
+        return jugadoresEliminados.contains(identificador)
+                || jugadoresQueAbandonaron.contains(identificador);
     }
 
     public synchronized boolean estaEliminado(String identificador) {

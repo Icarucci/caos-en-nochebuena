@@ -80,4 +80,16 @@ class MazoRecicladoTest {
                 ultimaDescartada,
                 mazo.getUltimaDescartada().orElseThrow());
     }
+
+    @Test
+    void conservaLosDescartesConfirmadosAunqueSeReciclenEnLaMismaAccion() {
+        Mazo mazo = new Mazo();
+        List<Carta> robadas = mazo.robar(mazo.getCantidadCartas() - 1);
+        List<Carta> descartadas = robadas.subList(0, 4);
+        descartadas.forEach(mazo::descartar);
+        mazo.robar(); // Agota el mazo y recicla, conservando solo la superior.
+        assertEquals(1, mazo.getCantidadDescarte());
+        assertEquals(descartadas, mazo.retirarDescartesPendientes());
+        assertTrue(mazo.retirarDescartesPendientes().isEmpty());
+    }
 }

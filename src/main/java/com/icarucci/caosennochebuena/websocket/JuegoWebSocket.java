@@ -51,6 +51,23 @@ public class JuegoWebSocket extends TextWebSocketHandler {
     // La clave identifica al jugador aunque cambie su conexión.
     // El orden de ingreso se usa para elegir al anfitrión en el lobby.
     private final Map<String, Jugador> jugadores = new LinkedHashMap<>();
+    // El asiento público de la ronda sobrevive al cierre definitivo del acceso.
+    // No conservamos aquí conexiones ni roles: solo el nombre original.
+    private final Map<String, Map<String, String>> nombresPorPartida = new LinkedHashMap<>();
+    // Solo el servidor conserva la relación entre ejemplares privados y dueños.
+    // Al descartar, publica únicamente las cartas que ya pasaron a ser visibles.
+    private record EstadoVisualDescartes(Map<String, String> duenos, Map<String, String> equipos, long secuencia) {}
+    private final Map<String, EstadoVisualDescartes> estadoVisualDescartes = new LinkedHashMap<>();
+    private record DefensaConfirmada(String tipo, String ataque, String jugador) {}
+    private final Map<String, List<DefensaConfirmada>> defensasPorPublicar = new LinkedHashMap<>();
+    private final Map<String, String> ultimaBolaPublicada = new LinkedHashMap<>();
+    private final Map<String, Long> secuenciaCombateVisual = new LinkedHashMap<>();
+    private record RoboVisual(String idVisual, Partida.RoboMazoConfirmado robo) {}
+    private final Map<String, Long> secuenciaRobosVisual = new LinkedHashMap<>();
+    private final Map<String, Long> secuenciaTransferenciasVisual = new LinkedHashMap<>();
+
+
+
     // Permite avisar de la expulsión aunque ese jugador estuviera desconectado.
     private final Map<String, String> salaPorIdentificadorExpulsado = new LinkedHashMap<>();
     // Conservamos conversaciones y eventos en una misma lista por sala.
@@ -190,6 +207,7 @@ public class JuegoWebSocket extends TextWebSocketHandler {
             jugadores.remove(identificador);
             cerrarConexion(anterior.conexion(), new CloseStatus(4011, "Sala abandonada"));
             avisarJugadores(codigoSala);
+            if (registroSalas.partidaDe(codigoSala) != null) avisarPreparacionSala(codigoSala);
             conexion.sendMessage(new TextMessage("sala-abandonada"));
             conexion.close(CloseStatus.NORMAL);
             return;
@@ -680,7 +698,8 @@ public class JuegoWebSocket extends TextWebSocketHandler {
                     // Actualizamos manos, descarte, equipos y actividad.
                     avisarPreparacionSala(codigoSala);
                 } else {
-                    // Una solicitud rechazada recupera el estado real.
+                    // Libera la pose de espera si Java rechaza equipar.
+                    enviar(jugador, "equipar-rechazado:" + identificadorCarta);
                     enviarEstadoPreparacion(identificador, jugador);
                 }
 
@@ -772,8 +791,17 @@ public class JuegoWebSocket extends TextWebSocketHandler {
                     return;
                 }
 
-                // Partida valida quién responde, el plazo y la carta elegida.
+                // Capturamos la carta antes de consumirla; no publicamos nada
+                // hasta que Partida acepte la respuesta exacta a este ataque.
+                var defensa = partida.getManoDe(identificador).stream()
+                        .filter(c -> c.identificador().equals(datos[1]))
+                        .findFirst().orElse(null);
                 if (partida.responderAtaque(identificador, datos[0], datos[1])) {
+                    if (defensa != null && (defensa.tipo() == TipoCarta.ESQUIVAR
+                            || defensa.tipo() == TipoCarta.DEVOLVER)) {
+                        defensasPorPublicar.computeIfAbsent(codigoSala, k -> new ArrayList<>())
+                                .add(new DefensaConfirmada(defensa.tipo().name(), datos[0], jugador.nombre()));
+                    }
                     avisarPreparacionSala(codigoSala);
                 } else {
                     enviarEstadoPreparacion(identificador, jugador);
@@ -836,6 +864,10 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         if (!registroSalas.iniciar(codigoSala, participantes)) {
             return;
         }
+
+        Map<String, String> nombres = new LinkedHashMap<>();
+        for (String id : participantes) nombres.put(id, jugadores.get(id).nombre());
+        nombresPorPartida.put(codigoSala, Map.copyOf(nombres));
 
         registrarActividad(codigoSala,"Comenzó la partida. Los jugadores están confirmando sus roles.");
         enviarASala(codigoSala, "partida-iniciada");
@@ -901,11 +933,9 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         enviar(jugador, "mano:" + mano);
 
         // Las cantidades son públicas; las cartas de los demás no se envían.
-        String cantidades = jugadores.entrySet().stream()
-                .filter(entrada ->
-                        jugador.codigoSala().equals(entrada.getValue().codigoSala()))
-                .map(entrada -> entrada.getValue().nombre() + "\n"
-                        + partida.getCantidadCartasDe(entrada.getKey()))
+        String cantidades = partida.getOrdenDeTurnos().stream()
+                .map(id -> nombreParaActividad(jugador.codigoSala(), id) + "\n"
+                        + partida.getCantidadCartasDe(id))
                 .collect(java.util.stream.Collectors.joining("\n"));
 
         enviar(jugador, "cantidades-cartas:" + cantidades);
@@ -913,6 +943,17 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         enviar(jugador, "mazo:"
                 + partida.getCantidadCartasEnMazo() + "\n"
                 + partida.getCantidadCartasEnDescarte());
+
+        // Extensiones compatibles: el cliente clásico ignora estos mensajes.
+        enviar(jugador, "version-mesa:5");
+        enviar(jugador, "descarte-superior:" + partida.getUltimaDescartada()
+                .map(this::serializarCartaPublica).orElse(""));
+    }
+
+    // Formato compartido por la mano propia y las cartas ya visibles en la mesa.
+    private String serializarCartaPublica(com.icarucci.caosennochebuena.modelo.Carta carta) {
+        return carta.identificador() + "\n" + carta.tipo().name() + "\n"
+                + carta.tipo().getNombre() + "\n" + carta.tipo().getCategoria().name();
     }
 
     private void enviarEstadoEquipamiento(String identificador, Jugador jugador, Partida partida) {
@@ -931,6 +972,7 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         // Los equipos activos son públicos.
         // Cada grupo contiene dos líneas: jugador y nombre del equipo.
         List<String> equiposPublicos = new ArrayList<>();
+        List<String> detallesPublicos = new ArrayList<>();
 
         for (var entrada : jugadores.entrySet()) {
             Jugador participante = entrada.getValue();
@@ -944,12 +986,14 @@ public class JuegoWebSocket extends TextWebSocketHandler {
             if (equipo != null) {
                 equiposPublicos.add(participante.nombre());
                 equiposPublicos.add(equipo.tipo().getNombre());
+                detallesPublicos.add(participante.nombre() + "\n" + serializarCartaPublica(equipo));
             }
         }
 
         // Enviamos la lista completa, incluso vacía, para que la interfaz
         // también pueda quitar los equipos que dejaron de estar activos.
         enviar(jugador, "equipos:" + String.join("\n", equiposPublicos));
+        enviar(jugador, "equipos-detalle:" + String.join("\n", detallesPublicos));
 
         // Cada combinación ocupa dos líneas:
         // identificador de una carta propia y nombre del objetivo permitido.
@@ -1262,11 +1306,9 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         enviar(jugador, "comidas-disponibles:" + comidasDisponibles);
 
         // Las vidas son públicas. No incluimos roles ni manos ajenas.
-        String vidas = jugadores.entrySet().stream()
-                .filter(entrada ->
-                        jugador.codigoSala().equals(entrada.getValue().codigoSala()))
-                .map(entrada -> entrada.getValue().nombre() + "\n"
-                        + partida.getVidasDe(entrada.getKey()))
+        String vidas = partida.getOrdenDeTurnos().stream()
+                .map(id -> nombreParaActividad(jugador.codigoSala(), id) + "\n"
+                        + (partida.estaFueraDeLaPartida(id) ? 0 : partida.getVidasDe(id)))
                 .collect(java.util.stream.Collectors.joining("\n"));
 
         enviar(jugador, "vidas:" + vidas);
@@ -1318,18 +1360,15 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         // Informamos los nombres de quienes fueron eliminados.
         // Conservan su asiento y pueden seguir mirando la partida.
         String eliminados = partida.getOrdenDeTurnos().stream()
-                .filter(partida::estaEliminado)
-                .map(jugadores::get)
-                .filter(java.util.Objects::nonNull)
-                .map(Jugador::nombre)
+                .filter(partida::estaFueraDeLaPartida)
+                .map(id -> nombreParaActividad(jugador.codigoSala(), id))
                 .collect(java.util.stream.Collectors.joining("\n"));
 
         enviar(jugador, "jugadores-eliminados:" + eliminados);
-        // Solo los roles de los eliminados se incluyen en este mensaje público.
+        // Solo revelamos los roles de eliminados o abandonados de la ronda.
         String rolesRevelados = partida.getOrdenDeTurnos().stream()
-                .filter(partida::estaEliminado)
-                .filter(id -> jugadores.containsKey(id))
-                .map(id -> jugadores.get(id).nombre() + "\n"
+                .filter(partida::estaFueraDeLaPartida)
+                .map(id -> nombreParaActividad(jugador.codigoSala(), id) + "\n"
                         + partida.rolDe(id).getNombre())
                 .collect(java.util.stream.Collectors.joining("\n"));
 
@@ -1367,9 +1406,7 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         // Enviamos los nombres en ese orden, sin revelar los roles privados.
         if (!partida.getOrdenDeTurnos().isEmpty()) {
             String nombresOrdenados = partida.getOrdenDeTurnos().stream()
-                    .map(jugadores::get)
-                    .filter(java.util.Objects::nonNull)
-                    .map(Jugador::nombre)
+                    .map(id -> nombreParaActividad(jugador.codigoSala(), id))
                     .collect(java.util.stream.Collectors.joining("\n"));
 
             enviar(jugador, "orden-turnos:" + nombresOrdenados);
@@ -1378,6 +1415,17 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         enviar(jugador, "fase:" + partida.getFase().name());
         // También recuperamos el turno y su tiempo real al reconectarse.
         enviarTurnoPropio(identificador, jugador);
+
+        if (partida.getFase() == Partida.Fase.EN_JUEGO) {
+            String habilidadesPublicas = partida.getOrdenDeTurnos().stream()
+                    .filter(id -> partida.habilidadDe(id) != null)
+                    .map(id -> nombreParaActividad(jugador.codigoSala(), id) + "\n"
+                            + partida.habilidadDe(id).name() + "\n"
+                            + partida.habilidadDe(id).getNombre() + "\n"
+                            + partida.habilidadDe(id).getDescripcion())
+                    .collect(java.util.stream.Collectors.joining("\n"));
+            enviar(jugador, "habilidades-publicas:" + habilidadesPublicas);
+        }
 
         Habilidad elegida = partida.habilidadDe(identificador);
 
@@ -1420,11 +1468,13 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         return mensaje.tipo().name() + "\n" + mensaje.texto();
     }
 
-    private String nombreParaActividad(String identificador) {
+    private String nombreParaActividad(String codigoSala, String identificador) {
         Jugador jugador = jugadores.get(identificador);
 
-        // Si ya abandonó, no mostramos su identificador interno.
-        return jugador == null ? "Un jugador" : jugador.nombre();
+        // Recuperamos el nombre público aun después de invalidar su acceso.
+        return jugador != null ? jugador.nombre()
+                : nombresPorPartida.getOrDefault(codigoSala, Map.of())
+                        .getOrDefault(identificador, "Un jugador");
     }
 
     private void publicarEventosPendientes(String codigoSala, Partida partida) {
@@ -1432,14 +1482,149 @@ public class JuegoWebSocket extends TextWebSocketHandler {
             String texto = evento.descripcion();
 
             if (evento.jugador() != null) {
-                texto = nombreParaActividad(evento.jugador()) + " " + texto;
+                texto = nombreParaActividad(codigoSala, evento.jugador()) + " " + texto;
             }
 
             if (evento.objetivo() != null) {
-                texto += " " + nombreParaActividad(evento.objetivo()) + ".";
+                texto += " " + nombreParaActividad(codigoSala, evento.objetivo()) + ".";
             }
 
             registrarActividad(codigoSala, texto);
+        }
+    }
+
+    private void publicarDescartesConfirmados(String codigoSala, Partida partida) {
+        EstadoVisualDescartes anterior = estadoVisualDescartes.get(codigoSala);
+        Map<String, String> duenos = new LinkedHashMap<>();
+        Map<String, String> equipos = new LinkedHashMap<>();
+        List<String> colocados = new ArrayList<>();
+        for (String id : partida.getOrdenDeTurnos()) {
+            for (var carta : partida.getManoDe(id)) duenos.put(carta.identificador(), id);
+            // Un equipo sigue perteneciendo al jugador aunque ya no esté en
+            // su mano. Conservarlo permite animar reemplazos y desequipados.
+            var equipo = partida.getEquipoDe(id);
+            if (equipo != null) {
+                duenos.put(equipo.identificador(), id);
+                equipos.put(id, equipo.identificador());
+                if (anterior != null && !equipo.identificador().equals(anterior.equipos().get(id))) {
+                    colocados.add(nombreParaActividad(codigoSala, id) + "\n" + serializarCartaPublica(equipo));
+                }
+            }
+        }
+        var descarte = partida.retirarDescartesPendientes();
+        List<String> eventos = new ArrayList<>();
+        if (anterior != null) {
+            for (var carta : descarte) {
+                String id = carta.identificador();
+                String origen = anterior.duenos().get(id);
+                if (origen != null) {
+                    eventos.add(nombreParaActividad(codigoSala, origen) + "\n"
+                            + serializarCartaPublica(carta));
+                }
+            }
+        }
+        long secuencia = anterior == null ? 0 : anterior.secuencia();
+        if (!eventos.isEmpty() || !colocados.isEmpty()) secuencia++;
+        estadoVisualDescartes.put(codigoSala, new EstadoVisualDescartes(
+                Map.copyOf(duenos), Map.copyOf(equipos), secuencia));
+        if (!colocados.isEmpty()) {
+            // Primero se apoya el equipo nuevo. El cliente conserva su actor
+            // antes de que mano y equipos-detalle actualicen sus listas.
+            enviarASala(codigoSala, "equipos-colocados:" + secuencia + "\n"
+                    + String.join("\n", colocados));
+        }
+        if (!eventos.isEmpty()) {
+            // El anterior espera en el espacio de equipo hasta que termine
+            // la colocación nueva; luego viaja al descarte.
+            enviarASala(codigoSala, "cartas-descartadas:" + secuencia + "\n"
+                    + String.join("\n", eventos));
+        }
+    }
+
+    private void publicarRobosConfirmados(String codigoSala, Partida partida) {
+        List<RoboVisual> robos = partida.retirarRobosMazoPendientes().stream()
+                // No generamos un actor si la carta ya salió de esa mano
+                // durante la misma resolución del modelo.
+                .filter(r -> partida.getManoDe(r.jugador()).stream()
+                        .anyMatch(c -> c.identificador().equals(r.carta().identificador())))
+                .map(r -> new RoboVisual(UUID.randomUUID().toString(), r))
+                .toList();
+        if (robos.isEmpty()) return;
+        long secuencia = secuenciaRobosVisual.getOrDefault(codigoSala, 0L) + 1;
+        secuenciaRobosVisual.put(codigoSala, secuencia);
+        for (var entrada : new ArrayList<>(jugadores.entrySet())) {
+            Jugador observador = entrada.getValue();
+            if (!codigoSala.equals(observador.codigoSala())) continue;
+            List<String> datos = new ArrayList<>();
+            for (var visual : robos) {
+                var robo = visual.robo();
+                boolean esPropio = entrada.getKey().equals(robo.jugador());
+                datos.add(esPropio ? "PROPIO" : "OCULTO");
+                // Este identificador visual NO es el UUID de la carta.
+                datos.add(visual.idVisual());
+                datos.add(nombreParaActividad(codigoSala, robo.jugador()));
+                if (esPropio) datos.add(serializarCartaPublica(robo.carta()));
+            }
+            // Solo el dueño recibe la identidad y la cara de sus nuevas cartas.
+            enviar(observador, "robos-mazo:" + secuencia + "\n" + String.join("\n", datos));
+        }
+    }
+
+    private void publicarTransferenciasConfirmadas(String codigoSala, Partida partida) {
+        var transferencias = partida.retirarTransferenciasPendientes().stream()
+                // Un efecto completo puede volver a sacar una carta de esa mano.
+                .filter(t -> partida.getManoDe(t.destino()).stream()
+                        .anyMatch(c -> c.identificador().equals(t.carta().identificador())))
+                .toList();
+        if (transferencias.isEmpty()) return;
+        long secuencia = secuenciaTransferenciasVisual.getOrDefault(codigoSala, 0L) + 1;
+        secuenciaTransferenciasVisual.put(codigoSala, secuencia);
+        var nonces = transferencias.stream().map(t -> UUID.randomUUID().toString()).toList();
+        for (var entrada : new ArrayList<>(jugadores.entrySet())) {
+            Jugador observador = entrada.getValue();
+            if (!codigoSala.equals(observador.codigoSala())) continue;
+            List<String> datos = new ArrayList<>();
+            for (int i = 0; i < transferencias.size(); i++) {
+                var t = transferencias.get(i);
+                String modo = entrada.getKey().equals(t.destino()) ? "ENTRANTE"
+                        : entrada.getKey().equals(t.origen()) ? "SALIENTE" : "OCULTO";
+                datos.add(modo);
+                // Nonce independiente: nunca exponemos el UUID privado a terceros.
+                datos.add(nonces.get(i));
+                datos.add(t.zonaOrigen());
+                datos.add(nombreParaActividad(codigoSala, t.origen()));
+                datos.add(nombreParaActividad(codigoSala, t.destino()));
+                // El anterior dueño ya conocía esta carta; los terceros no.
+                if (!modo.equals("OCULTO")) datos.add(serializarCartaPublica(t.carta()));
+            }
+            enviar(observador, "transferencias-cartas:" + secuencia + "\n" + String.join("\n", datos));
+        }
+    }
+
+    private void publicarCombateVisual(String codigoSala, Partida partida) {
+        List<String> eventos = new ArrayList<>();
+        List<DefensaConfirmada> defensas = defensasPorPublicar.remove(codigoSala);
+        if (defensas != null) {
+            for (var defensa : defensas) {
+                eventos.add(defensa.tipo() + "\n" + defensa.ataque() + "\n"
+                        + defensa.jugador() + "\n" + defensa.jugador());
+            }
+        }
+        AtaquePendiente ataque = partida.getAtaquePendiente();
+        String actual = ataque == null ? "" : ataque.identificador();
+        if (ataque != null && !actual.equals(ultimaBolaPublicada.get(codigoSala))) {
+            eventos.add("BOLA\n" + actual + "\n"
+                    + nombreParaActividad(codigoSala, ataque.atacante()) + "\n"
+                    + nombreParaActividad(codigoSala, ataque.objetivo()));
+        }
+        ultimaBolaPublicada.put(codigoSala, actual);
+        if (!eventos.isEmpty()) {
+            long secuencia = secuenciaCombateVisual.getOrDefault(codigoSala, 0L) + 1;
+            secuenciaCombateVisual.put(codigoSala, secuencia);
+            // Defensa antes del contraataque de Devolver. El reloj normal
+            // sigue publicando estado y nunca vuelve a emitir estos efectos.
+            enviarASala(codigoSala, "combate-visual:" + secuencia + "\n"
+                    + String.join("\n", eventos));
         }
     }
 
@@ -1453,6 +1638,10 @@ public class JuegoWebSocket extends TextWebSocketHandler {
 
         partida.evaluarResultado();
         publicarEventosPendientes(codigoSala, partida);
+        publicarDescartesConfirmados(codigoSala, partida);
+        publicarRobosConfirmados(codigoSala, partida);
+        publicarTransferenciasConfirmadas(codigoSala, partida);
+        publicarCombateVisual(codigoSala, partida);
 
         boolean terminada = partida.getFase() == Partida.Fase.TERMINADA;
 
@@ -1495,6 +1684,13 @@ public class JuegoWebSocket extends TextWebSocketHandler {
 
         // La sala deja de existir: no admite ingresos ni reconexiones.
         registroSalas.eliminar(codigoSala);
+        nombresPorPartida.remove(codigoSala);
+        estadoVisualDescartes.remove(codigoSala);
+        defensasPorPublicar.remove(codigoSala);
+        ultimaBolaPublicada.remove(codigoSala);
+        secuenciaCombateVisual.remove(codigoSala);
+        secuenciaRobosVisual.remove(codigoSala);
+        secuenciaTransferenciasVisual.remove(codigoSala);
         mensajesPorSala.remove(codigoSala);
         sinConexionesDesde.remove(codigoSala);
 
@@ -1626,6 +1822,13 @@ public class JuegoWebSocket extends TextWebSocketHandler {
         // Sin asientos reservados, la sala se elimina inmediatamente.
         if (jugadoresEnSala(codigoSala).isEmpty()) {
             registroSalas.eliminar(codigoSala);
+            nombresPorPartida.remove(codigoSala);
+            estadoVisualDescartes.remove(codigoSala);
+            defensasPorPublicar.remove(codigoSala);
+            ultimaBolaPublicada.remove(codigoSala);
+            secuenciaCombateVisual.remove(codigoSala);
+            secuenciaRobosVisual.remove(codigoSala);
+            secuenciaTransferenciasVisual.remove(codigoSala);
             mensajesPorSala.remove(codigoSala);
             sinConexionesDesde.remove(codigoSala);
 

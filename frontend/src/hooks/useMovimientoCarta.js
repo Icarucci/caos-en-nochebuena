@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/immutability -- useFrame anima un Object3D mutable de Three a través de una ref; no modifica props de React. */
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
@@ -8,15 +9,9 @@ import {
   Vector3,
 } from "three";
 
+import { medirZonaMovimiento } from "../utilidades/zonasMovimientoCarta";
+
 const DURACION = 0.7;
-
-function nombreZona({ zona, jugadorId }) {
-  const esMonton = zona === "MAZO" || zona === "DESCARTE";
-
-  return `zona-${zona.toLowerCase()}${
-    esMonton ? "" : `-${jugadorId}`
-  }`;
-}
 
 export default function useMovimientoCarta({
   grupo,
@@ -34,6 +29,7 @@ export default function useMovimientoCarta({
     id: null,
     terminada: null,
     transcurrido: 0,
+    espera: 0,
     inicio: new Vector3(),
     destino: new Vector3(),
     control: new Vector3(),
@@ -70,58 +66,34 @@ export default function useMovimientoCarta({
     }
 
     function leerZona(zona, posicion, giro, margen) {
-      const referencia = scene.getObjectByName(
-        nombreZona(zona)
-      );
-
-      if (!referencia) {
-        return null;
-      }
-
-      actual.caja.setFromObject(referencia);
-
-      if (actual.caja.isEmpty()) {
-        return null;
-      }
-
-      actual.caja.getCenter(posicion);
-
-      const esMonton =
-        zona.zona === "MAZO" || zona.zona === "DESCARTE";
-
-      if (esMonton) {
-        posicion.y = actual.caja.max.y + margen;
-
-        giro.setFromEuler(
-          actual.euler.set(-Math.PI / 2, 0, 0)
-        );
-      } else {
-        referencia.getWorldQuaternion(giro);
-      }
-
-      if (objeto.parent) {
-        objeto.parent.worldToLocal(posicion);
-        objeto.parent.getWorldQuaternion(actual.giroPadre);
-
-        giro.premultiply(actual.giroPadre.invert());
-      }
-
-      return (
-        (actual.caja.max.x - actual.caja.min.x) / 1.36
-      );
+      return medirZonaMovimiento({
+        scene, objeto, zona, posicion, giro, margen,
+        caja: actual.caja, euler: actual.euler, giroPadre: actual.giroPadre,
+        bocaAbajo: zona.zona === "MAZO" && haciaMano,
+      });
     }
 
     const haciaMano =
       movimiento.destino.zona === "MANO" &&
       movimiento.destino.jugadorId === jugadorPropioId;
 
+    // Una entrada futura no pertenece todavía a la mano visible. Ocultarla
+    // antes de inicializar evita el destello en su posición final mientras
+    // las cartas anteriores siguen viajando al descarte.
+    if (haciaMano && movimiento.enEspera) {
+      objeto.visible = false;
+      return;
+    }
+
     if (actual.id !== movimiento.id) {
       actual.id = movimiento.id;
       actual.transcurrido = 0;
+      actual.espera = 0;
 
       actual.usaControl =
         movimiento.origen.zona === "MANO" &&
-        movimiento.destino.zona === "MANO";
+        movimiento.destino.zona === "MANO" &&
+        movimiento.origen.jugadorId !== movimiento.destino.jugadorId;
 
       if (actual.usaControl) {
         const profundidad = camera
@@ -151,7 +123,10 @@ export default function useMovimientoCarta({
         );
 
         if (escala == null) {
-          finalizar();
+          // Esperamos el anclaje; confirmar la llegada aquí haría aparecer
+          // la carta en su mano sin haber recorrido el trayecto correcto.
+          actual.id = null;
+          objeto.visible = false;
           return;
         }
 
@@ -189,13 +164,23 @@ export default function useMovimientoCarta({
         );
 
         if (escala == null) {
-          finalizar();
+          // Esperamos el anclaje; confirmar la llegada aquí haría aparecer
+          // la carta en su mano sin haber recorrido el trayecto correcto.
+          actual.id = null;
+          objeto.visible = false;
           return;
         }
 
         actual.escalaDestino = escala;
       }
 
+      const ajusteOrigenZ = movimiento.ajusteOrigenZ ?? (movimiento.separarOrigen ? -0.025 : 0);
+      if (ajusteOrigenZ) {
+        // El equipo anterior queda detrás; la carta recién soltada, delante.
+        // La separación evita parpadeos de dos caras en el mismo plano.
+        actual.inicio.add(new Vector3(0, 0, ajusteOrigenZ).applyQuaternion(actual.giroInicio));
+      }
+      objeto.visible = true;
       objeto.position.copy(actual.inicio);
       objeto.quaternion.copy(actual.giroInicio);
       objeto.scale.setScalar(actual.escalaInicio);
@@ -203,12 +188,13 @@ export default function useMovimientoCarta({
       return;
     }
 
-    // Durante un reemplazo, la carta nueva espera
-    // a que el equipo anterior llegue al descarte.
+    // Las salidas que esperan su turno conservan la pose anterior.
+    // Las entradas propias en espera ya se ocultaron más arriba.
     if (movimiento.enEspera) {
       return;
     }
 
+    objeto.visible = true;
     if (haciaMano) {
       actual.destino.fromArray(posicionMano);
 
@@ -219,7 +205,22 @@ export default function useMovimientoCarta({
       actual.escalaDestino = escalaMano;
     }
 
-    actual.transcurrido += Math.min(delta, 0.05);
+    // El montón puede crecer durante el vuelo. El aterrizaje coincide
+    // con la posición exacta de la carta superior que mostrará Mesa.
+    if (!haciaMano) {
+      // Las fichas pueden terminar de acomodarse después del primer frame,
+      // o cambiar al girar el teléfono. El vuelo sigue su anclaje vigente.
+      const escala = leerZona(movimiento.destino, actual.destino, actual.giroDestino, 0.015);
+      if (escala == null) return;
+      actual.escalaDestino = escala;
+    }
+
+    // Las salidas múltiples despegan con un pequeño desfase, sin retener
+    // el turno del servidor. Los lotes posteriores esperan al anterior.
+    const reducirMovimiento = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    actual.espera += Math.min(delta, 0.05);
+    if (!reducirMovimiento && actual.espera < (movimiento.demora ?? 0)) return;
+    actual.transcurrido += reducirMovimiento ? DURACION : Math.min(delta, 0.05);
 
     const progreso = Math.min(
       1,
@@ -251,7 +252,7 @@ export default function useMovimientoCarta({
     }
 
     objeto.position.setY(
-      objeto.position.y + Math.sin(Math.PI * avance) * 0.5
+      objeto.position.y + Math.sin(Math.PI * avance) * (movimiento.alturaArco ?? 0.5)
     );
 
     objeto.quaternion.slerpQuaternions(

@@ -44,7 +44,7 @@ function puntoCurva(inicio, control, fin, avance) {
 }
 
 // Este componente solo presenta el vuelo.
-// Las vidas y las respuestas al ataque se resuelven desde App.
+// La resolución del daño y de las respuestas queda en el contenedor de la partida.
 export default function BolaDeNieveEnVuelo({
   animacion,
   alFinalizar,
@@ -133,6 +133,9 @@ export default function BolaDeNieveEnVuelo({
     <div
       ref={capa}
       className="capa-bola-nieve"
+      data-origen={animacion.origenId}
+      data-destino={animacion.destinoId}
+      data-vuelo-id={animacion.id}
       aria-hidden="true"
     >
       <svg

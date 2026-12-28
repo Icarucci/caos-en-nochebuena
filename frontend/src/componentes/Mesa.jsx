@@ -9,6 +9,7 @@ export default function Mesa({
   desplazamientoMazos = 0,
   cantidadMazo = 0,
   descarte = [],
+  cantidadDescarte = descarte.length,
   reciclajeMazo = null,
   alFinalizarReciclaje,
   ultimaDescartada = null,
@@ -21,7 +22,7 @@ export default function Mesa({
   const posicionDescarte = [1.15, BASE_PILA, -2.6];
   const altoMazo = alturaPila(cantidadMazo);
   // Durante la mezcla, la carta superior conserva su altura original.
-  const altoDescarte = alturaPila(reciclajeMazo ? reciclajeMazo.cartas.length + 1 : descarte.length);
+  const altoDescarte = alturaPila(reciclajeMazo ? reciclajeMazo.cartas.length + 1 : cantidadDescarte);
   // Carta3D está dentro del grupo del descarte: convertimos el destino a coordenadas locales.
   const inspeccionLocal = posicionInspeccion.map((valor, eje) =>
     valor - posicionDescarte[eje] - (eje === 2 ? desplazamientoMazos : 0)
@@ -115,7 +116,7 @@ export default function Mesa({
             <boxGeometry args={[1.35, Math.max(0.001, altoDescarte), 1.96 * ESCALA_PILA]} />
             <meshBasicMaterial />
           </mesh>
-          <PilaCartas cantidad={descarte.length} cartas={descarte} bocaAbajo={false} ocultarSuperior />
+          <PilaCartas cantidad={cantidadDescarte} cartas={descarte} bocaAbajo={false} ocultarSuperior />
 
           {/* Solo la carta superior se puede inspeccionar. */}
           {ultimaDescartada && (
@@ -145,7 +146,7 @@ export default function Mesa({
         </group>
 
         <group position={[1.15, 0.3, -0.9]} scale={0.95}>
-          <Etiqueta3D texto={`DESCARTE · ${descarte.length}`} posicion={[0, 0, 0]} />
+          <Etiqueta3D texto={`DESCARTE · ${cantidadDescarte}`} posicion={[0, 0, 0]} />
         </group>
       </group>
     </group>

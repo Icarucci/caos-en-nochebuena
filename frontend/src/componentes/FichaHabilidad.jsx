@@ -6,7 +6,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import "../estilos/Habilidad.css";
+import "../estilos/habilidad.css";
 
 // Compartimos la ilustración entre la miniatura y la ventana.
 function ImagenHabilidad({ habilidad }) {
